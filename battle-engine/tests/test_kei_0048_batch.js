@@ -511,4 +511,49 @@ check('実戦4本・ルシファー：フルカスによる守備3020低下を�
  assert.equal(b.tables.player[3],null);
 });
 
+check('蝶マリアは後続を止め、入力順より先に次Tの予約を適用する',()=>{
+ const p=blank(),e=blank();
+ p[1]='catalog_272';e[1]='marbas';
+ p[2]=e[2]='freya';
+ const base={attack:1000,defense:5000,hp:10000,magic:12000};
+ const b=E.playAll(E.createBattle(config(p,e,{
+  orders:['enemy','player','enemy','player','enemy','player'],
+  player:{base},enemy:{base}
+ })));
+ assert.deepEqual(b.turns[1].fired.enemy,[]);
+ assert(!b.turns[1].events.some(event=>event.type==='attack'));
+ assert.equal(b.forcedFirst[3],'player');
+ assert.equal(b.turns[2].first,'player');
+ assert.equal(b.outcome,'winner:player');
+});
+check('6T蝶マリアで7Tを予約せず、先攻確定の表示も出さない',()=>{
+ const p=blank();p[5]='catalog_272';
+ const b=E.playAll(E.createBattle(config(p)));
+ assert.equal(b.forcedFirst[7],undefined);
+ assert(b.turns[5].endTurn);
+ assert(!b.events.some(event=>/次T先攻確定|7Tの先攻/.test(event.text)));
+});
+check('停止ログは実際に停止したデビルを示し、通常マリア等は予約を作らない',()=>{
+ for(const key of ['maria_guazzo','catalog_272','catalog_310','catalog_221','chlorissa']){
+  const p=blank(),e=blank();
+  p[1]=key;p[2]='marbas';e[2]='vasago';
+  const b=E.createBattle(config(p,e));
+  E.round(b);E.round(b);
+  const stop=b.turns[1].events.find(event=>event.text.includes('により当ターンを終了'));
+  assert.equal(stop.rule,key);
+  assert(stop.text.startsWith(E.D[key].name+'により'));
+  if(key!=='catalog_272')assert.equal(b.forcedFirst[3],undefined);
+ }
+});
+check('時間操作は数値＋発動順で適用し、追跡時は省略を明記する',()=>{
+ for(const [key,index,count] of [['catalog_295',1,0],['catalog_285',3,2]]){
+  const p=blank(),e=blank();p[index]=key;e[2]='eligos';
+  for(const mode of ['full','trace']){
+   const b=E.playAll(E.createBattle(config(p,e,{mode})));
+   assert.equal(b.events.filter(event=>event.type==='devil'&&event.key==='eligos').length,mode==='full'?count:1);
+   if(mode==='trace')assert(b.events.some(event=>event.type==='caveat'&&event.text.includes('時間操作')));
+  }
+ }
+});
+
 console.log('004.8 suite:',tests,'defined assertions passed (other versions have separate suites)');

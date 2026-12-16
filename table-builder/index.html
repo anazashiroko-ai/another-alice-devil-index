@@ -410,6 +410,11 @@ function round(b){
   outcome();
  }
 
+ let turnStopSource=null;
+ function stopTurn(key){
+  turnStopSource=key;
+  endTurn=true;
+ }
  function fire(s,key,{source='table',depth=0,sourceSlot=null,stage=null}={}){
   if(!key||b.complete||endTurn)return;
   const actor=b.fighters[s],target=b.fighters[opp(s)],dev=D[key];
@@ -420,7 +425,8 @@ function round(b){
   if(source!=='table' && sourceSlot!==null && b.tables[s][sourceSlot]===null){emit('block',`${dev.name}：呼出元の枠が消滅したため保留効果を取消（暫定仕様）`);return;}
   fired[s].push(key);emit('devil',`${actor.name}のデビル【${dev.name}】が実体化${source==='table'?'':`〔再発動：${source}〕`}`,{side:s,key,source});
   if(c.mode==='trace'&&!['troll','beelzebub','laplace','vine','proserpina','brauna'].includes(key)){
-   emit('caveat',`${dev.name}の数値・妨害効果は追跡モードでは未計算`);return;
+   const skipped=key==='catalog_285'||key==='catalog_295'?'時間操作':key==='catalog_272'?'ターン停止・先攻予約':'数値・妨害効果';
+   emit('caveat',`${dev.name}の${skipped}は追跡モードでは未計算`);return;
   }
   if(!dev.model){unsupported(key);return;}
   function boost(k,delta){actor.current[k]+=delta;}
@@ -465,6 +471,8 @@ function round(b){
     else if(sub.op==='transfer'){const p=sub.who==='enemy'?target:actor,q=sub.to==='enemy'?target:actor,v=rule.key==='catalog_346'?integral(p.current[sub.stat]*sub.scale):p.current[sub.stat]*sub.scale;p.current[sub.stat]-=v;q.current[sub.stat]+=v;}
     else markUnknown('未対応の条件付き演算：'+sub.op);
    }}
+   // 停止札自身の残りの処理（蝶マリアの先攻予約など）を完了してから後続行動を止める。
+   let stopAfterRule=false;
    for(const op of rule.ops){
     if(op.phase&&op.phase!==activePhase)continue;
     if(b.complete||endTurn)break;
@@ -483,7 +491,7 @@ function round(b){
      case 'suppressEnemy':suppressed.add(opp(s));break;
      case 'destroyEnemy':if(t+op.offset<=6)b.tables[opp(s)][t+op.offset-1]=null;break;
      case 'damage':target.current.hp-=originalGet(op.ref)*op.scale;break;
-     case 'stopTurn':endTurn=true;break;
+     case 'stopTurn':stopAfterRule=true;break;
      case 'transfer':{const v=who(op.who).current[op.stat]*op.scale;who(op.who).current[op.stat]-=v;who(op.to).current[op.stat]+=v;break;}
      case 'restoreIfBelow':for(const st of op.stats)f.current[st]=Math.max(f.current[st],f.initial[st]);break;
      case 'attackTurnBoost':actor.current.attack+=actor.current.attack*t*op.scale;break;
@@ -754,7 +762,7 @@ function round(b){
      case 'nemophilaSwapNext':{
        if(t>=6||!b.tables[s][t])break;
        const tmp=b.tables[s][t];b.tables[s][t]=b.tables[opp(s)][t];b.tables[opp(s)][t]=tmp;
-       endTurn=true;emit('effect','ネモフィラ：当ターンの戦闘を停止し、次ターンの双方札を交換');
+       stopTurn(key);emit('effect','ネモフィラ：当ターンの戦闘を停止し、次ターンの双方札を交換');
        break;
      }
      case 'swapOtherSlots':{
@@ -775,9 +783,13 @@ function round(b){
     }
     if(outcome())break;
    }
+   if(stopAfterRule)stopTurn(key);
    emit('effect',`${dev.name}：図鑑記述に基づく計算モデルを適用（端数処理・未観測条件は未確定）`,{rule:key,sourceLevel:'description'});
    if(rule.coverage==='partial'){const warning=`${dev.name}：主効果のみの部分モデル。未実装の分岐・競合・端数処理を含む可能性あり。勝敗は原作一致未保証`;if(!b.warnings.includes(warning))b.warnings.push(warning);}
-   if(rule.comment)emit('caveat',`${dev.name}：${rule.comment}`);
+   if(key==='catalog_272'){
+    if(t<6&&b.forcedFirst[t+1]===s)emit('effect',`${dev.name}：${t+1}Tの先攻を${actor.name}に予約`);
+    else if(t===6)emit('effect',`${dev.name}：6Tのため次ターンの予約なし`);
+   }else if(rule.comment)emit('caveat',`${dev.name}：${rule.comment}`);
    return;
   }
   switch(key){
@@ -858,7 +870,7 @@ function round(b){
      return;
     }
     for(const side of [s,opp(s)])for(const k of ['attack','defense','magic'])b.fighters[side].current[k]=b.fighters[side].initial[k];
-    endTurn=true;emit('effect','クロリッサ：両者の攻撃・守備・魔力を初期値へ。残りのターン処理を強制終了');break;
+    stopTurn(key);emit('effect','クロリッサ：両者の攻撃・守備・魔力を初期値へ。残りのターン処理を強制終了');break;
    }
    case 'kings_wind_gremory':{
     suppressed.add(opp(s));actor.current.attack=actor.current.magic*2.5;
@@ -1099,7 +1111,7 @@ function round(b){
  }
  if(!b.complete&&!endTurn)for(const s of order){phase(s,'end');if(moraAdvancedInThisRound||b.complete)break;}
  for(let i=tempUndo.length-1;i>=0;i--){const u=tempUndo[i];u.f.current[u.st]-=u.delta;}
- if(endTurn)emit('effect','クロリッサにより当ターンを終了（後続の実体化・攻撃はなし）');
+ if(endTurn)emit('effect',`${D[turnStopSource].name}により当ターンを終了（後続の実体化・攻撃はなし）`,{rule:turnStopSource});
  // 継続効果は終了時能力と独立。クロリッサのターン打切り後も処理する。
  // 両側の継続効果が同時発生する場合の優先順位は未検証であり、登録順を暫定採用。
  if(!b.complete){
