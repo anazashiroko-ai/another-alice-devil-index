@@ -1,0 +1,583 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>四月島美食祭｜献上プランナー</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f3fa;color:#31263e;font:16px/1.6 sans-serif;--violet:#634098;--line:#e7dfed}main,header{max-width:1060px;margin:auto;padding:0 22px}header{height:153px;display:flex;align-items:center;justify-content:space-between;color:#fff}body:before{content:'';position:absolute;inset:0 0 auto;height:202px;background:radial-gradient(ellipse at 75% 98%,#69468b,transparent 55%),#322044;z-index:-1}
+h1,h2,h3,p{margin:0}h1{font:700 34px/1.5 serif;letter-spacing:.06em}header small{font:bold 13px Georgia;letter-spacing:.22em;color:#ebcc95}header span{font-size:14px;color:#e7daef}header svg{width:240px;height:140px;margin-right:5%}
+main{display:grid;grid-template-columns:335px 1fr;align-items:start;gap:20px;padding-bottom:40px}section{background:white;padding:22px;border:1px solid #e7dfed;border-radius:18px;box-shadow:0 5px 16px #33224807}h2{font-size:19px}button,textarea{font:inherit;color:inherit}button,summary,input{cursor:pointer}button{border:0;background:#f3eef9;color:#634098;border-radius:10px;padding:8px 12px;font-size:14px;font-weight:650}button:hover{filter:brightness(.95)}.flex{display:flex;align-items:center;justify-content:space-between;gap:6px}p,small{font-size:14px;color:#70667d}textarea{width:100%;resize:vertical;padding:12px;border-radius:10px;border:1px solid #d6ccdf;background:#fcfbfe;font-size:16px;line-height:1.85;margin:14px 0 0;display:block}textarea:focus{outline:2px solid #926fc0}#go{background:#634098;color:white;width:100%;padding:13px;margin:14px 0;font-size:16px}aside p{margin-top:8px}#clear{background:none;padding:6px 0}#msg{word-wrap:break-word}#msg.bad{color:#af3049}nav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0}nav button{background:#faf9fc;color:#675e74;border:1px solid #e7dfed;padding:10px 0}nav b{display:block;font-size:23px;line-height:1.35;font-variant-numeric:tabular-nums}nav small{color:inherit;font-size:13px}nav [aria-pressed=true]{background:#62418c;color:white;border-color:#62418c}
+#stats{font-size:14px;color:#60566a}.track{border-radius:6px;height:7px;background:#eeeaf2;display:flex;overflow:hidden;margin:9px 0 17px}.track i{background:#148372}.track i+i{background:#9653ae}h3{font-size:16px;color:#136e61}.reverse h3{color:#84439f}.group{margin-top:18px}label{display:flex;align-items:center;gap:10px;font-weight:550;flex:1;min-height:50px;word-wrap:break-word}input{width:19px;height:19px;flex:none;accent-color:#634098;margin:0}label.done{color:#91879c;text-decoration:line-through}.row{border-bottom:1px solid #e7dfed;padding:4px 0}.row strong{white-space:nowrap;font-size:17px}.row button{background:none;padding:8px 4px;color:#70667d;font-weight:400;min-width:70px;text-align:right}.ingredients{padding:0 0 10px 29px}details{margin-top:20px}summary{font-weight:650;color:#634098}.stock{font-size:14px;padding:5px 0;border-bottom:1px solid #e7dfed}#result[hidden], [hidden]{display:none!important}#copytext{height:170px}#note{margin-top:10px}#blank{padding:50px 0;text-align:center}
+@media(max-width:800px){main{grid-template-columns:1fr;gap:14px}main,header{padding-left:13px;padding-right:13px}section{padding:16px}header{height:120px}header svg{width:27%;margin:0}h1{font-size:25px}header small{font-size:11px}body:before{height:170px}label{font-size:15px;gap:6px}.row button{min-width:61px;font-size:13px}.row strong{font-size:15px}#go{margin:9px 0}nav{gap:5px}nav b{font-size:21px}}
+
+.buy-options{margin-top:10px;border-top:1px solid #e7dfed}
+.buy-options label{min-height:32px;font-size:15px}
+#buy-fields{background:#f8f5fb;padding:12px;border-radius:10px}
+#buy-fields details{margin-top:8px;font-size:14px}
+#budget{cursor:text;width:100%;height:40px;font:inherit;border:1px solid #d6ccdf;border-radius:8px;padding:6px 10px}
+#shopping{margin:15px 0;padding:12px 14px;background:#f8f5fb;border:1px solid #e7dfed;border-radius:10px}
+#shopping h3{color:#634098}
+.shop-row{font-size:14px;padding-top:5px}
+
+button{min-height:42px}
+button:focus,input:focus,textarea:focus{outline:3px solid #1b54a5;outline-offset:1px}
+.input-options{margin-top:10px}
+.input-options [aria-pressed=true]{background:#634098;color:white}
+.disclose{display:block;margin:10px 0}
+.number-row{display:table;width:100%;margin:4px 0}
+.number-row label{display:table-cell;min-height:0;padding:5px 6px 5px 0}
+.number-row input{display:inline-block;width:5em;height:38px;font:inherit;text-align:right;padding:4px}
+nav{display:block;font-size:0}
+nav button{display:inline-block;vertical-align:top;width:32%;margin-right:2%}
+nav button:last-child{margin-right:0}
+@media(max-width:800px){
+ main{display:block}
+ #result{margin-top:14px}
+}
+@media(max-width:360px){
+ main,header{padding:0 8px}
+ header{height:90px}
+ header svg{display:none}
+ h1{font-size:22px}
+ section{padding:10px}
+ textarea{padding:7px}
+ .row{display:block}
+ .row label{min-height:35px}
+ .row strong{padding-left:28px}
+ .row button{margin-left:4px}
+ .ingredients{padding-left:7px}
+ .number-row input{width:4em}
+ nav b{font-size:17px}
+ nav button{font-size:13px;padding:6px 0}
+}
+</style>
+<header><div><small>ANOTHER × ALICE</small><h1>四月島美食祭</h1><span>食材から献上プランを作成</span></div>
+<svg viewBox="0 0 240 140" fill="none" aria-hidden="true">
+<defs><linearGradient id="gold" x2=".8" y2="1"><stop stop-color="#fff2c0"/><stop offset=".52" stop-color="#e7ab61"/><stop offset="1" stop-color="#a95847"/></linearGradient></defs>
+<g fill="#f7d18f"><path id="star" d="M26 32q1 12 10 13-9 1-10 13-1-12-10-13 9-1 10-13"/><use href="#star" x="178" y="-9"/><use href="#star" x="149" y="27"/><circle cx="78" cy="27" r="2"/><circle cx="223" cy="80" r="2"/><circle cx="42" cy="76" r="2"/></g>
+<ellipse cx="122" cy="115" rx="98" ry="8" fill="#24162e" opacity=".4"/>
+<g stroke="#ffe3a0" stroke-width="2"><circle cx="120" cy="31" r="8" fill="url(#gold)"/><path d="M52 96C60 18 180 18 188 96Z" fill="url(#gold)"/><path d="M37 100H203L184 112H56Z" fill="url(#gold)"/><path d="M68 83Q75 58 101 51" stroke="#fff6d5" stroke-width="6" stroke-linecap="round"/></g>
+<path fill="#ffecb3" d="M121 55Q122 73 139 74Q122 75 121 89Q120 75 103 74Q120 73 121 55"/>
+<g fill="#90c5a4"><path d="M62 113Q27 110 23 82Q48 86 62 113M52 111Q24 98 10 109Q32 122 52 111M178 113Q195 83 222 90Q210 111 178 113"/></g><g fill="#cd5474" stroke="#ffb0a0" stroke-width="1.6"><circle cx="57" cy="108" r="9"/><circle cx="74" cy="112" r="7"/><circle cx="190" cy="107" r="10"/></g></svg></header>
+<main><aside><section><div class="flex"><h2>手持ちの食材</h2><button id="clear">クリア</button></div><div class="input-options"><button id="paste-mode" aria-pressed="true">貼り付け</button> <button id="number-mode" aria-pressed="false">個数入力</button></div>
+<div id="paste-panel"><p>食糧庫からコピペ</p>
+<textarea id="raw" rows="8" aria-label="食材一覧" spellcheck="false" autocomplete="off"></textarea>
+</div>
+<div id="number-panel" hidden><button id="skip-numbers">入力を終えて計算欄へ</button><div id="numbers"></div></div>
+<div class="buy-options">
+<label class="buy-switch"><input id="buy" type="checkbox">買い足して手持ちを使い切る</label>
+<div id="buy-fields" hidden>
+<label for="budget">予算上限（マギオ）</label>
+<input id="budget" type="text" maxlength="16" inputmode="numeric" placeholder="空欄なら上限なし">
+<p class="buy-note">手持ちを多く使える案を優先し、同じ消費数なら最も安い案を選びます。販売食材は1個50マギオです。</p>
+<button class="disclose" data-panel="shop" aria-expanded="false">販売食材7種</button><p id="shop" hidden></p>
+</div></div>
+<button id="go">献上プランを計算</button><p id="msg" role="status"></p>
+<button class="disclose" data-panel="rules" aria-expanded="false">計算ルール</button><div id="rules" hidden><p>普通料理66種・★反転料理29種。対応する味覚に献上すると食材1個につき10pt、逆の味覚では0ptです。</p><p>各案は同じ在庫から独立に計算します。両方用は配分を固定せず合計ptを最大化します。片方だけになることもあります。</p><p>献上上限・特別料理の台詞は計算に含みません。</p></div><noscript><p>計算にはブラウザのJavaScriptを有効にしてください。</p></noscript></section></aside>
+<section id="result" hidden tabIndex="-1"><div class="flex"><h2>献上プラン</h2><button id="copy">プランをコピー</button></div>
+<nav id="modes" aria-label="味覚別のプラン"><button id="mode0">普通用</button><button id="mode1">★反転用</button><button id="mode2">両方用</button></nav><div id="stats"></div><div id="shopping" hidden></div><p id="note"></p><textarea id="copytext" aria-label="コピー用テキスト" hidden></textarea><div id="list"></div><button id="rest" class="disclose" data-panel="inventory" aria-expanded="false">調理後の残り食材</button><div id="inventory" hidden></div><button id="back-input" class="disclose">入力欄へ戻る</button></section></main>
+<script>
+var names='不思議なキノコ 何かの肉 何かの卵 西の森で採れた根菜 北の海で揚がった鮮魚 南の入り江の海藻 東の草原産ベビーリーフ 西ウィッカ産普通のネギ 南ウィッカ産フルーツ 漆黒トリュフ 鮮血のようなトマト 純白の小麦粉 不吉な肉 プロテイン(隠し味用) マンドラパウダー 砂糖 塩 チーズ オイル 豆 ブリギット米 掘りたてＵｎｋｎｏｗｎ芋 食用マギステリウム 養殖スライム 新鮮ミルク'.split(' ')
+var recipes = [
+  "マッシュルサラダ GNQ",
+  "マンドラサラダ AGOS",
+  "情熱サラダ GIKS",
+  "★フルーツサラダ海藻添え FIKT",
+  "★マンドラチーズカプレーゼ KORSW",
+  "キノコパン ALQS",
+  "★北海パン ELQS",
+  "★不吉なネギスープ AFMNS",
+  "スクランブルエッグ CP",
+  "フィッシュ・アンド・キノコ AELQ",
+  "★肉と肉のあいだに BEFMNORWX",
+  "★滋養強壮スープ BCENXIM",
+  "★刺身グラタン ELNRXY",
+  "マッスルオムレツ CFNRTY",
+  "セクシーオムレツ COPRTY",
+  "★魚の煮付け～ねっとり風 EFNPXO",
+  "スタミナパスタ BDLNR",
+  "★不吉風スパゲティ HLMR",
+  "★純愛煮込み豆トマト AKMQ",
+  "伝統と格式あるネギロースト HQS",
+  "歴史に名を残す絶品ステーキ BJQSDHW",
+  "運命的な焼き魚 EOQS",
+  "白身魚のフライトリュフ添え EJLS",
+  "★新鮮野菜のからあげ GLO",
+  "★砂糖油ドリンク CNPSWXAO",
+  "★卵かけトリュフ CJNX",
+  "湧き上がる欲情を隠しきれない焼きたてパン LOTW",
+  "脂の乗った鮮魚のカルパッチョ EKQSUW",
+  "★不吉なステーキ～魔女の業火焼き MNORSTWX",
+  "★オールオブ生 BCEHMRXAIW",
+  "★混沌ピッツァ CDEFL",
+  "上品なサンドウィッチ ABGJLRC",
+  "キノコの天ぷらネギ塩付き AHQS",
+  "噂のSUKIYAKI ABCDHPSUWX",
+  "★神秘的なケーキ CINOPTY",
+  "悦びに満ちたスープ DEFJP",
+  "高級炙りステーキ BDJQS",
+  "マッシュトリュフ JNOQ",
+  "★キノコとネギの刺身 AHO",
+  "新鮮魚のムニエル EGLQS",
+  "★不吉な肉丼 CHMOT",
+  "荒れ狂う波間の海鮮丼 EFUTXN",
+  "生ハムメロン BIQ",
+  "ミネストローネ VGKTS",
+  "★不吉な煮物 VMDP",
+  "フレッシュカプレーゼ KGRS",
+  "鮮血のトマトパスタ LKG",
+  "魚の煮付け～料亭風 EFQP",
+  "絶品ピッツァ KGRBLAW",
+  "★不吉なカレー VMDU",
+  "激辛カレー VBDU",
+  "キノコグラタン ALRY",
+  "がっつり肉丼 UHBGTCNRA",
+  "焼きUnknown芋 VQW",
+  "★不吉ジャーキー QMWNOPS",
+  "くわえマカロン LPWCNOQS",
+  "UDON LNQHDWAF",
+  "ふわふわカステラ CLOPW",
+  "ONIGIRI QUF",
+  "ぷるぷるプリン COPY",
+  "★形容し難い何か AEMNSXFKT",
+  "ハーフダゴンカレー BJNOUWXIKA",
+  "エクストリームパフェ CIOPWN",
+  "RA-MEN BLOQSW",
+  "特大ぷるぷるゼリー CNOPX",
+  "★ダークサイド肉まん LMNOSX",
+  "デリシャスSUSHI QUFEC",
+  "★不吉な肉SUSHI QUFMX",
+  "野生の豚汁 ABDHVT",
+  "香り高いきのこのアヒージョ ADNQS",
+  "ペロペロキャンディ IP",
+  "オリエンスのハニートースト CILNOPW",
+  "★ルシファーのマヨネーズ丼 CFIKOSUW",
+  "カリカリフライドポテト QSV",
+  "トマトのドルマ KTJU",
+  "★不吉なトマト爆弾 KHMU",
+  "芋のポタージュ VY",
+  "★濃厚ダークケーキ MYR",
+  "濃厚チーズケーキ PYR",
+  "バニラアイスキャンディ YPXC",
+  "エビのチリソース EHKOSX",
+  "おっきなじゃがバター DQY",
+  "菜の花とサーモンのカルボナーラ EGLQRS",
+  "★不吉エビのドロドロ和え EFNOPX",
+  "ゴーストケーキ LNOPWXY",
+  "スイーツスパイダー特製ドーナツ CLNOPSY",
+  "キュービックケーキ CILNOPY",
+  "サーモンのポワレ 白ワインソース EFIJLNOQW",
+  "牛フィレ肉のロッシーニ風 BDNOQSW",
+  "鴨の胸肉のロースト オレンジソース ABIOQSW",
+  "ヴィシソワーズ DNOQY",
+  "タルト・フランベ ABDGJLQRS",
+  "うずらのローストトリュフソース BDJNOQS",
+  "Candy Apple IPX",
+  "鶏レバームースとバゲットのトースト BLQSW"
+].map(function (line, id) {
+  var entry = line.match(/^(.+) ([A-Y]+)$/);
+  var key = entry[2];
+  return {id: id, name: entry[1], star: +(entry[1].charAt(0) === '★'),
+    a: key.split('').map(function (ch) { return ch.charCodeAt(0)-65; }), p: key.length};
+});
+var forSale = [9, 11, 14, 15, 16, 17, 18];
+var price = 50;
+function sum(values) {
+  return values.reduce(function (total, value) { return total + value; }, 0);
+}
+function normalizeInput(value) {
+  if (value.normalize) return value.normalize('NFKC');
+  return value.replace(/[！-～]/g, function (ch) {
+    return String.fromCharCode(ch.charCodeAt(0) - 65248);
+  });
+}
+function ingredientKey(value) {
+  return normalizeInput(value).replace(/\s/g,'').toLowerCase();
+}
+function parse(raw) {
+  var keys = names.map(ingredientKey);
+  var stock = names.map(function () { return null; });
+  raw.split(/[\r\n]/).forEach(function (line) {
+    if (!line.trim()) return;
+    var match = ingredientKey(line).match(/^(.+?):(\d+|\d{1,3}(?:,\d{3})+)個?$/);
+    var index = match ? keys.indexOf(match[1]) : -1;
+    if (index < 0) throw new Error('読み取れない行　' + line.slice(0, 50));
+    if (stock[index] !== null) throw new Error('食材が重複しています　' + names[index]);
+    stock[index] = Number(match[2].replace(/,/g, ''));
+    if (stock[index] > 999999) throw new Error('個数の上限は999,999です　' + names[index]);
+  });
+  var missing = names.filter(function (_, index) { return stock[index] === null; });
+  if (missing.length) throw new Error('不足している行　' + missing.join('、'));
+  return stock;
+}
+function optimize(stock, mode, budget) {
+  // Each useful dish needs at most nine bought ingredients.
+  var limit = Math.min(budget || 0, 9 * sum(stock));
+  var buyable = limit > 0 ? forSale : [];
+  var dishes = recipes.filter(function (recipe) {
+    return (mode === 2 || mode === recipe.star) && recipe.a.every(function (ingredient) {
+      return stock[ingredient] || buyable.indexOf(ingredient) >= 0;
+    });
+  });
+  var width = dishes.length + buyable.length;
+  var weight = limit + 1;
+  var epsilon = 1e-8;
+  var objective = dishes.map(function (recipe) { return -weight * recipe.p; });
+  var rows = [objective.concat(buyable.map(function () { return weight + 1; }), [0])];
+  stock.forEach(function (count, ingredient) {
+    rows.push(dishes.map(function (recipe) { return +(recipe.a.indexOf(ingredient) >= 0); })
+      .concat(buyable.map(function (entry) { return entry === ingredient ? -1 : 0; }), [count]));
+  });
+  if (buyable.length) {
+    rows.push(dishes.map(function () { return 0; }).concat(buyable.map(function () { return 1; }), [limit]));
+  }
+  var basis = rows.map(function (_, index) { return width + index - 1; });
+  var free = objective.concat(buyable).map(function (_, index) { return index; });
+  var best = {score: 0, plan: [], left: stock.slice(), purchase: stock.map(function () { return 0; })};
+  var bestValue = 0;
+  var stack = [];
+  var current = {rows: rows, basis: basis, free: free};
+  var primal = true;
+
+  function pivot(table, rowIndex, columnIndex) {
+    var row = table.rows[rowIndex];
+    var inverse = 1 / row[columnIndex];
+    row[columnIndex] = 1;
+    var k;
+    for (k = 0; k <= width; k++) row[k] *= inverse;
+    table.rows.forEach(function (other) {
+      if (other === row || !other[columnIndex]) return;
+      var factor = other[columnIndex];
+      other[columnIndex] = 0;
+      for (var j = 0; j <= width; j++) other[j] -= factor * row[j];
+    });
+    var swap = table.basis[rowIndex];
+    table.basis[rowIndex] = table.free[columnIndex];
+    table.free[columnIndex] = swap;
+  }
+
+  function offer(counts) {
+    var left = stock.slice(), plan = [], score = 0;
+    dishes.forEach(function (recipe, index) {
+      var count = counts[index];
+      if (count <= 0) return;
+      recipe.a.forEach(function (ingredient) { left[ingredient] -= count; });
+      plan.push([recipe, count]);
+      score += recipe.p * count;
+    });
+    if (left.some(function (count, index) { return count < 0 && buyable.indexOf(index) < 0; })) return;
+    var purchase = left.map(function (count) { return Math.max(0, -count); });
+    var quantity = sum(purchase);
+    if (quantity > limit) return;
+    var value = (score - quantity) * weight - quantity;
+    if (value > bestValue) {
+      bestValue = value;
+      best = {score: score, plan: plan, left: left.map(function (count) { return Math.max(0, count); }), purchase: purchase};
+    }
+  }
+
+  function canImprove(table) {
+    var value = table.rows[0][width];
+    return value >= bestValue + 1 - Math.max(1e-6, Math.abs(value) * 7.105427357601002e-15);
+  }
+
+  // Resume after a bounded slice so slow phones can still scroll and respond.
+  return {next: function () {
+    var deadline = Date.now() + 12;
+    do {
+      if (!current) {
+        current = stack.pop();
+        if (!current) {
+          best.exact = true;
+          return {done: true, value: best};
+        }
+      }
+      var table = current, matrix = table.rows;
+      var i, j, entering = -1, leaving = -1, ratio = Infinity, test;
+      if (primal) {
+        for (j = 0; j < width; j++) {
+          if (matrix[0][j] < -epsilon && (entering < 0 || table.free[j] < table.free[entering])) entering = j;
+        }
+        if (entering >= 0) {
+          for (i = 1; i < matrix.length; i++) {
+            if (matrix[i][entering] <= epsilon) continue;
+            test = matrix[i][width] / matrix[i][entering];
+            if (test < ratio - epsilon || (Math.abs(test - ratio) < epsilon && table.basis[i] < table.basis[leaving])) {
+              leaving = i;
+              ratio = test;
+            }
+          }
+          if (leaving < 0) throw new Error('計算エラー');
+          pivot(table, leaving, entering);
+          continue;
+        }
+        primal = false;
+      }
+      for (i = 1; i < matrix.length; i++) {
+        if (matrix[i][width] < -epsilon && (leaving < 0 || table.basis[i] < table.basis[leaving])) leaving = i;
+      }
+      if (leaving >= 0) {
+        for (j = 0; j < width; j++) {
+          if (matrix[leaving][j] >= -epsilon) continue;
+          test = -matrix[0][j] / matrix[leaving][j];
+          if (test < ratio - epsilon || (Math.abs(test - ratio) < epsilon && table.free[j] < table.free[entering])) {
+            entering = j;
+            ratio = test;
+          }
+        }
+        if (entering < 0) current = null;
+        else pivot(table, leaving, entering);
+        continue;
+      }
+      current = null;
+      if (!canImprove(table)) continue;
+      var counts = dishes.map(function () { return 0; });
+      var branch = 0, fraction = epsilon;
+      for (i = 1; i < matrix.length; i++) {
+        if (table.basis[i] >= dishes.length) continue;
+        var count = matrix[i][width];
+        var distance = Math.abs(count - Math.round(count));
+        counts[table.basis[i]] = Math.floor(count + epsilon);
+        if (distance > fraction) {
+          branch = i;
+          fraction = distance;
+        }
+      }
+      offer(counts);
+      if (branch && canImprove(table)) {
+        [-1, 1].forEach(function (sign) {
+          var bound = matrix[branch].map(function (value) { return sign * value; });
+          var value = matrix[branch][width];
+          bound[width] = sign === 1 ? value - Math.ceil(value) : Math.floor(value) - value;
+          stack.push({
+            rows: matrix.map(function (row) { return row.slice(); }).concat([bound]),
+            basis: table.basis.concat([width + matrix.length - 1]),
+            free: table.free.slice()
+          });
+        });
+      }
+    } while (Date.now() < deadline);
+    return {done: false, value: best};
+  }};
+}
+
+</script><script>
+function byId(id) { return document.getElementById(id); }
+function show(element, visible) {
+  if (visible) element.removeAttribute('hidden');
+  else element.setAttribute('hidden', '');
+}
+function toggle(button, visible) {
+  show(byId(button.getAttribute('data-panel')), visible);
+  button.setAttribute('aria-expanded', String(visible));
+}
+function controls(root, selector, action) {
+  Array.prototype.forEach.call(root.querySelectorAll(selector), action);
+}
+
+var modeNames = ['普通用', '★反転用', '両方用'];
+var generation = 0, stock, answers, mode = 2, checked, manual = false, manualEdited = false;
+var raw = byId('raw'), budgetField = byId('budget');
+var result = byId('result'), numbers = byId('numbers'), message = byId('msg');
+var copyText = byId('copytext'), modeButtons = byId('modes').getElementsByTagName('button');
+
+numbers.innerHTML = names.map(function (name, index) {
+  return '<div class="number-row"><label for="number' + index + '">' + name + '</label>' +
+    '<input id="number' + index + '" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="0"></div>';
+}).join('');
+var numberInputs = numbers.getElementsByTagName('input');
+
+function readInteger(value, title, max) {
+  var normalized = normalizeInput(value).trim();
+  if (!normalized) return 0;
+  if (!/^\d+$/.test(normalized) || Number(normalized) > max) {
+    throw new Error(title + 'には0以上の整数を入力してください。');
+  }
+  return Number(normalized);
+}
+function readManual() {
+  return names.map(function (name, i) { return readInteger(numberInputs[i].value, name, 999999); });
+}
+function writePaste(values) {
+  raw.value = names.map(function (name, i) { return name + ':' + values[i] + '個'; }).join('\n');
+}
+function writeManual(values) {
+  names.forEach(function (_, i) { numberInputs[i].value = values && values[i] ? values[i] : ''; });
+}
+function invalidate() {
+  generation++;
+  show(result, false);
+  message.textContent = '';
+  message.className = '';
+}
+function showError(error) {
+  message.className = 'bad';
+  message.textContent = error.message;
+}
+function selectInput(nextManual) {
+  if (nextManual === manual) return;
+  try {
+    if (!nextManual && manualEdited) writePaste(readManual());
+    else if (nextManual) {
+      writeManual();
+      if (raw.value.trim()) writeManual(parse(raw.value));
+    }
+  } catch (error) {
+    if (!nextManual) { showError(error); return; }
+    // An incomplete paste is left untouched until manual entry is submitted.
+  }
+  manual = nextManual;
+  manualEdited = false;
+  show(byId('number-panel'), manual);
+  show(byId('paste-panel'), !manual);
+  byId('paste-mode').setAttribute('aria-pressed', String(!manual));
+  byId('number-mode').setAttribute('aria-pressed', String(manual));
+  invalidate();
+}
+function compute(focusResult) {
+  invalidate();
+  var limit = 0;
+  try {
+    if (!manual && !raw.value.trim()) throw new Error('食糧庫からコピペしてください。');
+    stock = manual ? readManual() : parse(raw.value);
+    if (byId('buy').checked) {
+      limit = budgetField.value.trim() ?
+        Math.floor(readInteger(budgetField.value, '予算上限', 9007199254740991) / price) : Infinity;
+    }
+  } catch (error) { showError(error); return; }
+  var token = generation;
+  var jobs = modeNames.map(function (_, i) { return optimize(stock, i, limit); });
+  var prefix = '食材 ' + sum(stock) + '個で';
+  answers = [];
+  checked = {};
+  toggle(byId('rest'), false);
+  message.textContent = prefix + '計算中…';
+  function tick() {
+    if (token !== generation) return;
+    var previous = answers[mode], previousExact = previous && previous.exact, pending = false;
+    try {
+      jobs.forEach(function (job, i) {
+        if (!answers[i] || !answers[i].exact) answers[i] = job.next().value;
+        if (!answers[i].exact) pending = true;
+        var label = modeNames[i] + ' ' + answers[i].score * 10 + ' pt' + (answers[i].exact ? '' : '（計算中）');
+        if (modeButtons[i].textContent !== label) modeButtons[i].textContent = label;
+      });
+    } catch (error) { showError(error); return; }
+    if (previous !== answers[mode] || previousExact !== answers[mode].exact) render();
+    if (result.hasAttribute('hidden')) {
+      show(result, true);
+      if (focusResult) modeButtons[mode].focus();
+    }
+    if (pending) setTimeout(tick, 20);
+    else message.textContent = prefix + '計算完了';
+  }
+  setTimeout(tick, 0);
+}
+
+function render() {
+  show(copyText, false);
+  byId('copy').textContent = 'プランをコピー';
+  Array.prototype.forEach.call(modeButtons, function (button, i) {
+    button.setAttribute('aria-pressed', String(mode === i));
+  });
+  var answer = answers[mode], score = answer.score, plan = answer.plan;
+  var total = sum(stock), bought = sum(answer.purchase);
+  var purchaseMode = byId('buy').checked, shopping = byId('shopping');
+  var dishes = sum(plan.map(function (item) { return item[1]; }));
+  var prefix = answer.exact ? (purchaseMode ? '' : '最大 ') : '暫定 ';
+  byId('stats').textContent = prefix + score * 10 + 'pt ／ ' + dishes + '皿　手持ち ' +
+    (score - bought) + ' / ' + total + '個使用';
+  byId('note').textContent = score ? '作った料理にチェック。材料は各行のボタンで確認できます。' :
+    'この条件で作れる対象料理はありません。';
+  var html = '', text = modeNames[mode] + ' ' + prefix + score * 10 + 'pt\n';
+  show(shopping, purchaseMode);
+  if (purchaseMode) {
+    var list = [], lines = [], cost = bought * price;
+    answer.purchase.forEach(function (count, i) {
+      if (!count) return;
+      list.push('<div class="stock">' + names[i] + ' × ' + count + '</div>');
+      lines.push(names[i] + ' ×' + count + '\n');
+    });
+    shopping.innerHTML = '<h3>買い足す食材　' + cost + 'マギオ</h3>' +
+      (list.length ? list.join('') : '<p>買い足しなし</p>');
+    text += '手持ち ' + (score - bought) + ' / ' + total + '個使用（残り ' +
+      sum(answer.left) + '個）\n買い足し ' + cost + 'マギオ\n' + lines.join('');
+  }
+  [0, 1].forEach(function (taste) {
+    var group = plan.filter(function (item) { return item[0].star === taste; });
+    if (!group.length) return;
+    var points = sum(group.map(function (item) { return item[0].p * item[1] * 10; }));
+    var heading = (taste ? '★反転味覚' : '普通味覚') + '　' + points + 'pt';
+    html += '<div class="group ' + (taste ? 'reverse' : '') + '"><h3>' + heading + '</h3>';
+    text += '\n' + heading + '\n';
+    group.forEach(function (item) {
+      var recipe = item[0], count = item[1], key = mode + '-' + recipe.id + '-' + count;
+      html += '<div class="flex row"><label class="' + (checked[key] ? 'done' : '') +
+        '"><input type="checkbox" value="' + key + '"' + (checked[key] ? ' checked' : '') + '>' +
+        recipe.name + '</label><strong>× ' + count + '</strong><button aria-expanded="false" data-panel="ingredients-' +
+        key + '" aria-label="' + recipe.name + 'の材料">材料（' + count * recipe.p * 10 + 'pt）</button></div>' +
+        '<p id="ingredients-' + key + '" hidden class="ingredients">1皿 ' + recipe.p * 10 +
+        'pt ／ 各' + count + '個<br>' + recipe.a.map(function (i) { return names[i]; }).join('、') + '</p>';
+      text += recipe.name + ' ×' + count + '　' + count * recipe.p * 10 + 'pt\n';
+    });
+    html += '</div>';
+  });
+  byId('list').innerHTML = html;
+  byId('rest').textContent = '調理後の残り食材　' + sum(answer.left) + '個';
+  byId('inventory').innerHTML = names.map(function (name, i) {
+    return '<div class="stock">' + name + '　' + stock[i] +
+      (answer.purchase[i] ? ' ＋ ' + answer.purchase[i] : '') + ' → ' + answer.left[i] + '</div>';
+  }).join('');
+  copyText.value = text;
+}
+
+raw.oninput = invalidate;
+numbers.oninput = function () { manualEdited = true; invalidate(); };
+budgetField.oninput = invalidate;
+byId('paste-mode').onclick = function () { selectInput(false); };
+byId('number-mode').onclick = function () { selectInput(true); };
+byId('clear').onclick = function () {
+  raw.value = '';
+  writeManual();
+  manualEdited = false;
+  invalidate();
+};
+byId('skip-numbers').onclick = function () { byId('buy').focus(); };
+byId('buy').onchange = function () {
+  show(byId('buy-fields'), this.checked);
+  if (manual || raw.value.trim()) compute(false);
+};
+byId('shop').textContent = forSale.map(function (i) { return names[i]; }).join('、');
+byId('go').onclick = function () { compute(true); };
+byId('back-input').onclick = function () { byId(manual ? 'number-mode' : 'paste-mode').focus(); };
+Array.prototype.forEach.call(modeButtons, function (button, index) {
+  button.onclick = function () { mode = index; render(); };
+});
+document.addEventListener('click', function (event) {
+  var target = event.target;
+  if (target.getAttribute && target.getAttribute('data-panel')) {
+    toggle(target, target.getAttribute('aria-expanded') !== 'true');
+  }
+});
+byId('list').onchange = function (event) {
+  var checkbox = event.target;
+  checked[checkbox.value] = checkbox.checked;
+  checkbox.parentNode.className = checkbox.checked ? 'done' : '';
+};
+byId('copy').onclick = function () {
+  function manualCopy() { show(copyText, true); copyText.focus(); copyText.select(); }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(copyText.value).then(function () { byId('copy').textContent = 'コピーしました'; }, manualCopy);
+  } else manualCopy();
+};
+// Leave cursor movement inside text fields to the browser.
+document.addEventListener('keydown', function (event) {
+  if ((event.keyCode !== 38 && event.keyCode !== 40) || event.altKey || event.ctrlKey || event.shiftKey) return;
+  var active = document.activeElement;
+  if (active.tagName === 'TEXTAREA' || (active.tagName === 'INPUT' && active.type !== 'checkbox')) return;
+  var targets = [];
+  controls(document, 'button,input,textarea', function (element) {
+    if (element.offsetWidth && element.offsetHeight && !element.disabled) targets.push(element);
+  });
+  var current = targets.indexOf(active);
+  var next = current < 0 ? targets[0] : targets[current + (event.keyCode === 40 ? 1 : -1)];
+  if (next) { event.preventDefault(); next.focus(); }
+});
+
+</script></html>
