@@ -430,6 +430,32 @@ function selectInput(nextManual) {
   byId('number-mode').setAttribute('aria-pressed', String(manual));
   invalidate();
 }
+var plannerMeasurementId = 'G-VG64MGP0L4';
+var plannerAnalyticsStarted = false;
+
+function recordCompletedPlan() {
+  if (window.location.hostname !== 'anazashiroko-ai.github.io') return;
+  if (!plannerAnalyticsStarted) {
+    plannerAnalyticsStarted = true;
+    window.dataLayer = window.dataLayer || [];
+    var tag = document.createElement('script');
+    tag.async = true;
+    tag.src = 'https://www.googletagmanager.com/gtag/js?id=' + plannerMeasurementId;
+    queuePlannerAnalytics('js', new Date());
+    queuePlannerAnalytics('config', plannerMeasurementId, {
+      send_page_view: false,
+      allow_google_signals: false,
+      allow_ad_personalization_signals: false
+    });
+    document.head.appendChild(tag);
+  }
+  queuePlannerAnalytics('event', 'planner_calculation_completed', {send_to: plannerMeasurementId});
+}
+
+function queuePlannerAnalytics() {
+  window.dataLayer.push(arguments);
+}
+
 function compute(focusResult) {
   invalidate();
   var limit = 0;
@@ -465,7 +491,10 @@ function compute(focusResult) {
       if (focusResult) modeButtons[mode].focus();
     }
     if (pending) setTimeout(tick, 20);
-    else message.textContent = prefix + '計算完了';
+    else {
+      message.textContent = prefix + '計算完了';
+      if (focusResult) recordCompletedPlan();
+    }
   }
   setTimeout(tick, 0);
 }
