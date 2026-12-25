@@ -556,4 +556,175 @@ check('時間操作は数値＋発動順で適用し、追跡時は省略を明�
  }
 });
 
+// 2026-12-17 / 22 / 24 研究メモの再現条件。原作の未観測部分はモデル内の対照試験。
+const mani='catalog_214',sorath='catalog_222',upiri='catalog_254',hel='catalog_285',brigit='catalog_98';
+function memoBattle(p,e=[],options={}){
+ const pad=a=>Array.from({length:6},(_,i)=>a[i]||null);
+ const fighter=(name,hp,magic,equipment)=>({name,base:{attack:1000,defense:5000,hp,magic},equipment});
+ const {hp=100000,php=100000,magic=1000,enemyMagic=1000,equip,ownEquip,orders,rounds=12,mode='full'}=options;
+ const b=E.createBattle(config(pad(p),pad(e),{mode,orders:orders||Array(6).fill('player'),laplaceTarget:1,
+  player:fighter('P',php,magic,ownEquip),enemy:fighter('E',hp,enemyMagic,equip)}));
+ for(let i=0;i<rounds&&!b.complete;i++)E.round(b);
+ return b;
+}
+check('ウプイリ：6T終了時の体力-1・0で勝利、+1で引き分け。通常攻撃で決着済みなら減算しない',()=>{
+ for(const [hp,left,winner] of [[1500,-206,true],[1705,-1,true],[1706,0,true],[1707,1,false],[1206,0,true]]){
+  const p=blank();p[5]=upiri;
+  const b=memoBattle(p,[],{hp,magic:2000});
+  assert.equal(b.error,null);
+  assert.equal(b.turns[5].fighters.enemy.hp,left);
+  assert.equal(b.outcome,winner?'winner:player':'draw');
+  assert.equal(b.events.filter(e=>e.type==='result').length,1);
+ }
+ assert.equal(memoBattle([],[],{hp:1500}).outcome,'draw');
+});
+check('5T終了の体力減算で決着し、倒れた側は6Tに行動しない（両陣営）',()=>{
+ const p=blank();p[4]=upiri;
+ for(const reverse of [false,true]){
+  const losing=reverse?'player':'enemy';
+  const options=reverse?{php:1200,enemyMagic:2000}:{hp:1200,magic:2000};
+  const b=memoBattle(reverse?[]:p,reverse?p:[],{...options,orders:Array(6).fill(losing)});
+  assert.equal(b.turns[4].fighters[losing].hp,-305);
+  assert.equal(b.turns[4].outcome,reverse?'winner:enemy':'winner:player');
+  assert.equal(b.turns.length,5);
+  assert.equal(E.round(b),null);
+ }
+});
+check('ソラト：6Tに装備体力の70%を引いた時点で決着。復活があれば先に消費',()=>{
+ const p=blank();p[5]=sorath;
+ for(const revive of [false,true]){
+  const b=memoBattle(p,revive?['catalog_127']:[],{hp:700,equip:{hp:1000}});
+  assert.equal(b.turns[4].fighters.enemy.hp,695);
+  assert.equal(b.turns[5].fighters.enemy.hp,revive?1:-5);
+  assert.equal(b.outcome,revive?'draw':'winner:player');
+  assert.equal(b.events.filter(x=>x.type==='revive').length,Number(revive));
+ }
+});
+check('暫定の一括判定：6Tウプイリとフレイは登録順を入れ替えても両方の増減を反映',()=>{
+ const p=blank(),e=blank();p[5]=upiri;e[5]='catalog_313';
+ for(const first of ['player','enemy']){
+  const b=memoBattle(p,e,{hp:1500,magic:2000,orders:Array(6).fill(first)});
+  assert.equal(b.turns[5].fighters.enemy.hp,794); // 294 - 500 + 1000
+  assert.equal(b.outcome,'draw');
+ }
+});
+check('同一対象のソラト→ウプイリは過去分を残し当ターン以降だけ上書き',()=>{
+ for(const [p,expected] of [[[sorath,upiri],[10300,9800,9300]],[[sorath],[10300,9600,8900]],[[null,upiri],[11000,10500,10000]]]){
+  const b=memoBattle(p,[],{magic:2000,enemyMagic:10000,equip:{magic:1000},rounds:3});
+  assert.equal(b.error,null);
+  assert.deepEqual(b.turns.map(t=>t.fighters.enemy.magic),expected);
+  assert.equal(b.statGrowth.length,4);
+ }
+});
+check('呪いの上書きは反対側のソラトと同じ対象へのモノケロスを残す',()=>{
+ const b=memoBattle(['catalog_327',sorath,upiri],[null,sorath],{magic:2000,enemyMagic:20000,equip:{magic:1000},ownEquip:{magic:1000},rounds:3});
+ assert.equal(b.error,null);
+ assert.equal(b.fighters.player.current.magic,1600);
+ // ウプイリの発動時の魔力は2300。モノケロスは初回3000の1.5倍ずつ。
+ assert.equal(b.fighters.enemy.current.magic,21000-4500*3-700-575);
+ assert.equal(b.statGrowth.filter(x=>x.key===sorath&&x.target==='player').length,4);
+ assert(!b.statGrowth.some(x=>x.key===sorath&&x.target==='enemy'));
+});
+
+const recallRoutes=[['vine',2],['catalog_377',2],['brauna',3],['laplace',4]];
+for(const [caller,turn] of recallRoutes)check(E.D[caller].name+'：マニ・エリ再発動の開始と攻撃後を1回ずつ処理',()=>{
+ const p=blank();p[0]=mani;p[turn-1]=caller;
+ const b=memoBattle(p,[],{rounds:turn});
+ assert.equal(b.error,null);
+ const current=b.turns[turn-1],prior=b.turns[turn-2];
+ assert(Math.abs(current.fighters.enemy.hp-(prior.fighters.enemy.hp-201)*.6)<1e-7);
+ const events=current.events.filter(e=>e.type==='attack'||(e.type==='devil'&&e.key===mani));
+ assert.deepEqual(events.map(e=>e.type),['devil','attack','devil','attack']);
+ assert.equal(b.pending.length,0);
+});
+check('マニ・エリ→ヴィネの2T終了体力は直接発動と一致。空欄と攻撃後のみのウァレフォルも比較',()=>{
+ for(const [deck,hp,expected] of [[[mani,'vine'],100000,35807.04],[[null,mani],60080.4,35807.04],[[mani],100000,59678.4],[['catalog_4','vine'],100000,15887.44]]){
+  const b=memoBattle(deck,[],{hp,rounds:2});
+  assert(Math.abs(b.fighters.enemy.current.hp-expected)<1e-7);
+ }
+});
+check('マニ・エリは攻撃後に相手の未来の先攻確定だけを解除。入力が相手先攻なら相手を維持',()=>{
+ const orders=['player','player','player','enemy','player','enemy'];
+ for(const p of [[null,null,mani],[null,mani,'vine']]){
+  const b=memoBattle(p,[null,null,'catalog_135'],{orders});
+  assert.equal(b.error,null);
+  assert.deepEqual(b.turns.map(t=>t.first),orders);
+  assert.equal(b.forcedFirst[4],undefined);
+  assert.equal(b.forcedFirst[5],undefined);
+  const events=b.turns[2].events;
+  assert(events.findIndex(e=>e.type==='effect'&&e.text.includes('先攻確定を解除'))>events.findIndex(e=>e.type==='attack'));
+ }
+ const b=memoBattle([null,null,'catalog_135',mani],[],{orders:Array(6).fill('enemy')});
+ assert.equal(b.turns[4].first,'player');
+});
+check('攻撃不能・予約元消滅/変更・ターン打切りで後段を取り消し、保留を持ち越さない',()=>{
+ for(const block of ['narcissus','rabbit','beelzebub','maria_guazzo']){
+  const b=memoBattle([mani,'vine'],[null,block],{rounds:2});
+  assert.equal(b.error,null);
+  assert.equal(b.turns[1].fired.player.filter(x=>x===mani).length,1);
+  assert.equal(b.pending.length,0);
+  if(['rabbit','beelzebub'].includes(block))assert(b.turns[1].events.some(e=>e.type==='block'&&e.text.includes('予約取消')));
+ }
+ const b=memoBattle([mani,'vine'],[null,brigit],{rounds:1});
+ b.blockedAttacks.player.add(2);
+ E.round(b);
+ assert.equal(b.forcedFirst[3],'enemy');
+ assert.equal(b.pending.length,0);
+});
+check('ヴィネとブラウナの未確認連鎖は従来どおり判定不能で停止',()=>{
+ for(const deck of [['vine',null,'brauna'],[null,null,'brauna','vine']]){
+  const b=memoBattle(deck);
+  assert.equal(b.outcome,'undetermined');
+  assert.match(b.error,/ブラウナ/);
+ }
+});
+check('全複数段札の再発動を通常配置と比較（開始・攻撃前・攻撃後・終了時）',()=>{
+ const keys=Object.keys(E.D).filter(k=>E.D[k].phases?.length>1);
+ assert(keys.includes(mani));
+ for(const k of keys)for(const [caller,turn] of recallRoutes){
+  const p=blank(),e=blank();p[0]=k;p[turn-1]=caller;
+  e[0]=e[turn-1]=brigit; // アロケルの判定に必要な相手属性
+  const b=memoBattle(p,e,{rounds:turn});
+  p[turn-1]=k; // モデル内の対照。編成候補には使用しない。
+  const direct=memoBattle(p,e,{rounds:turn});
+  assert.equal(b.error,null,k+' / '+caller);
+  assert.equal(direct.error,null,k);
+  assert.deepEqual(b.turns[turn-1].fighters,direct.turns[turn-1].fighters,k+' / '+caller);
+  assert.equal(b.turns[turn-1].fired.player.filter(x=>x===k).length,E.D[k].phases.length);
+ }
+});
+check('追跡モードでも再発動の各段階を表示し、HPや勝敗を計算しない',()=>{
+ for(const [caller,turn] of recallRoutes){
+  const p=blank();p[0]=mani;p[turn-1]=caller;
+  const b=memoBattle(p,[],{mode:'trace'});
+  assert.equal(b.turns[turn-1].fired.player.filter(k=>k===mani).length,2);
+  assert.equal(b.outcome,'trace_complete');
+  assert.equal(b.fighters.enemy.current.hp,100000);
+ }
+});
+
+check('ヘルで再訪した3T：使用済み予約の再適用は暫定と明示し、再予約と区別',()=>{
+ const p=[null,'catalog_272',null,null,hel],orders=['player','player','enemy','player','player','player'];
+ const b=memoBattle(p,[],{orders,hp:1000,php:1000});
+ assert.deepEqual(b.turns.filter(t=>t.turn===3).map(t=>t.first),['player','player']);
+ assert.equal(b.events.filter(e=>e.key==='catalog_272'&&e.type==='devil').length,1);
+ assert.equal(b.events.filter(e=>e.reservation==='used').length,1);
+ assert.equal(b.outcome,'winner:player');
+ const fresh=memoBattle([null,brigit,null,hel],[],{orders});
+ assert.equal(fresh.events.filter(e=>e.key===brigit&&e.type==='devil').length,2);
+ assert(!fresh.events.some(e=>e.reservation));
+});
+check('モーラ→ヘル：未使用予約を初回3Tに適用した場合だけ注意を表示',()=>{
+ for(const withBrigit of [true,false]){
+  const b=memoBattle([null,'catalog_295',null,null,hel],[null,withBrigit?brigit:null],{php:1000,hp:1000});
+  assert.deepEqual(b.turns.map(t=>t.turn),[1,2,4,2,3]);
+  assert.equal(b.turns[4].first,withBrigit?'enemy':'player');
+  assert.equal(b.events.filter(e=>e.reservation==='skipped').length,Number(withBrigit));
+  assert.equal(b.outcome,withBrigit?'winner:enemy':'winner:player');
+ }
+ const skipped=memoBattle([null,'catalog_295'],[null,brigit]);
+ assert(!skipped.turns.some(t=>t.turn===3));
+ assert(!skipped.events.some(e=>e.reservation));
+});
+
 console.log('004.8 suite:',tests,'defined assertions passed (other versions have separate suites)');

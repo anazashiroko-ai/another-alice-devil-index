@@ -121,7 +121,7 @@ function createBattle(input){const c=config(input);for(const side of ['player','
  fighters:{player:fighter(c.player,'player'),enemy:fighter(c.enemy,'enemy')},
  original:{player:[...c.playerDeck],enemy:[...c.enemyDeck]},tables:{player:[...c.playerDeck],enemy:[...c.enemyDeck]},
  events:[],turns:[],warnings:[],pending:[],sustained:[],blockedDevils:{player:new Set(),enemy:new Set()},
- blockedAttacks:{player:new Set(),enemy:new Set()},blockedActivations:{player:new Set(),enemy:new Set()},truncations:[],forcedFirst:{},magicUntil:0,rngState:c.randomSeed||0x6d2b79f5};}
+ blockedAttacks:{player:new Set(),enemy:new Set()},blockedActivations:{player:new Set(),enemy:new Set()},truncations:[],forcedFirst:{},reservationHistory:{},magicUntil:0,rngState:c.randomSeed||0x6d2b79f5};}
 const opp=id=>id==='player'?'enemy':'player';
 function roll(b){let x=b.rngState>>>0;x^=x<<13;x^=x>>>17;x^=x<<5;b.rngState=x>>>0;return b.rngState/4294967296;}
 
@@ -135,6 +135,23 @@ function round(b){
  b.absorbing=new Set(); // Ostar absorption is only active during this turn.
   const fired={player:[],enemy:[]},disabled=new Set(),suppressed=new Set(),evading=new Set(),reflecting=new Set(),confused=new Set(),postAttackUvalFata=new Set();let endTurn=false,hellRewoundInThisRound=false,moraAdvancedInThisRound=false;
  function emit(type,text,meta={}){const e={turn:t,type,text,...meta};b.events.push(e);events.push(e);}
+ // 原作の予約寿命は未確認。番号ごとの予約を維持し、時間操作が絡む適用だけを明示する。
+ function reserveFirst(turn,side){
+  if(turn>6)return;
+  b.forcedFirst[turn]=side;
+  delete b.reservationHistory[turn]; // 上書き後は同じ側の予約でも新規
+ }
+ function noteInitiative(){
+  if(!b.forcedFirst[t])return;
+  const history=b.reservationHistory[t];
+  if(history){
+   const reason=history==='used'?'使用済みの先攻予約を再適用':'モーラで飛ばした未使用の先攻予約を適用';
+   const msg=`${t}T：ヘルの巻戻し後、${reason}（原作での予約の持続は未確認）`;
+   b.warnings.push(msg);
+   emit('caveat',msg,{reservation:history,side:first});
+  }
+  b.reservationHistory[t]='used';
+ }
  function outcome(){if(c.mode==='trace')return false;
   for(const s of order)if(b.fighters[s].current.hp<=0){
     if((b.reviveCharges?.[s]||0)>0){b.reviveCharges[s]--;b.fighters[s].current.hp=1;emit('revive',`${b.fighters[s].name}は体力1で復活`);continue;}
@@ -173,6 +190,7 @@ function round(b){
   turnStopSource=key;
   endTurn=true;
  }
+ function stagesFor(key){return D[key].phases||[D[key].phase];}
  function fire(s,key,{source='table',depth=0,sourceSlot=null,stage=null}={}){
   if(!key||b.complete||endTurn)return;
   const actor=b.fighters[s],target=b.fighters[opp(s)],dev=D[key];
@@ -181,8 +199,23 @@ function round(b){
   if((key==='nemophila'||key==='catalog_221')&&b.tables[opp(s)].includes('skuld')){emit('block',`${actor.name}の【ネモフィラ】は相手のスクルドによって発動を阻止された`);return;}
   if(source==='table'&&(suppressed.has(s)||b.blockedDevils[s].has(t))){b.blockedActivations[s].add(`${t}:${key}`);emit('block',`${actor.name}の【${dev.name}】は発動を封じられた`);return;}
   if(source!=='table' && sourceSlot!==null && b.tables[s][sourceSlot]===null){emit('block',`${dev.name}：呼出元の枠が消滅したため保留効果を取消（暫定仕様）`);return;}
+  function recall(recalled){
+   if(!recalled)return;
+   // 再発動元の実枠を追跡し、通常配置と同じ段階で各効果を一度だけ実行する。
+   const slot=sourceSlot??(t-1),sourceKey=b.tables[s][slot];
+   if(!sourceKey)return;
+   for(const phase of stagesFor(recalled)){
+    if(b.complete||endTurn)break;
+    if(phase==='start')fire(s,recalled,{source:dev.name,depth:depth+1,sourceSlot:slot,stage:phase});
+    else{
+     b.pending.push({turn:t,side:s,key:recalled,phase,sourceKey,sourceSlot:slot,depth:depth+1});
+     emit('effect',`${D[recalled].name}の${phase==='before'?'攻撃前':phase==='after'?'攻撃後':'終了時'}実行を予約（取消条件は仮説）`);
+    }
+   }
+  }
   fired[s].push(key);emit('devil',`${actor.name}のデビル【${dev.name}】が実体化${source==='table'?'':`〔再発動：${source}〕`}`,{side:s,key,source});
   if(c.mode==='trace'&&!['troll','beelzebub','laplace','vine','proserpina','brauna'].includes(key)){
+   if(key==='catalog_377'&&t>1)recall(b.tables[s][t-2]);
    const skipped=key==='catalog_285'||key==='catalog_295'?'時間操作':key==='catalog_272'?'ターン停止・先攻予約':'数値・妨害効果';
    emit('caveat',`${dev.name}の${skipped}は追跡モードでは未計算`);return;
   }
@@ -248,7 +281,12 @@ function round(b){
      case 'blockDevil':if(t+op.offset<=6)b.blockedDevils[opp(s)].add(t+op.offset);break;
      case 'suppressEnemy':suppressed.add(opp(s));break;
      case 'destroyEnemy':if(t+op.offset<=6)b.tables[opp(s)][t+op.offset-1]=null;break;
-     case 'damage':target.current.hp-=originalGet(op.ref)*op.scale;break;
+     case 'damage':{
+       const damage=originalGet(op.ref)*op.scale;
+       target.current.hp-=damage;
+       if(key==='catalog_214')emit('effect',`${dev.name}の攻撃後効果：${target.name}に${fstr(damage)}のダメージ（残り体力${fstr(target.current.hp)}）`);
+       break;
+     }
      case 'stopTurn':stopAfterRule=true;break;
      case 'transfer':{const v=who(op.who).current[op.stat]*op.scale;who(op.who).current[op.stat]-=v;who(op.to).current[op.stat]+=v;break;}
      case 'restoreIfBelow':for(const st of op.stats)f.current[st]=Math.max(f.current[st],f.initial[st]);break;
@@ -273,6 +311,7 @@ function round(b){
        const before=t;
        for(const side of ['player','enemy'])for(let i=0;i<6;i++)if(b.tables[side][i]==='catalog_295')b.tables[side][i]=null;
        b.turn=Math.min(6,t+(op.turns||1));moraAdvancedInThisRound=true;
+       if(b.turn>t&&b.forcedFirst[b.turn]&&!b.reservationHistory[b.turn])b.reservationHistory[b.turn]='skipped';
        emit('effect',`モーラ：${before}Tの終了時、消化ターン数を${b.turn}Tへ進めた。両者のモーラを消滅し、飛ばしたターンの行動・デビル能力は処理しない〔観測範囲〕`);
        break;
      }
@@ -300,7 +339,7 @@ function round(b){
      case 'setEnemyHighest':{let st=STAT[0];for(const k of STAT)if(target.current[k]>target.current[st])st=k;target.current[st]=op.value;break;}
      case 'swapHighestLowest':{const targetF=op.who==='enemy'?target:actor;let hi=STAT[0],lo=STAT[0];for(const k of STAT){if(targetF.current[k]>targetF.current[hi])hi=k;if(targetF.current[k]<targetF.current[lo])lo=k;}const temp=targetF.current[hi];targetF.current[hi]=targetF.current[lo];targetF.current[lo]=temp;break;}
      case 'resetAllEnemyStats':for(const st of STAT)target.current[st]=target.initial[st];break;
-     case 'forceFirst':if(t+op.targetOffset<=6)b.forcedFirst[t+op.targetOffset]=s;break;
+     case 'forceFirst':reserveFirst(t+op.targetOffset,s);break;
      case 'blockEnemyAttackFuture':for(let i=t+op.start;i<=Math.min(6,t+op.start+op.turns-1);i++)b.blockedAttacks[opp(s)].add(i);break;
      case 'randomStatTriple':{const st=['attack','defense','magic'][Math.floor(roll(b)*3)];actor.current[st]*=3;break;}
      case 'shuffleEnemyStats':{const vals=STAT.map(st=>target.current[st]);for(let i=vals.length-1;i>0;i--){const j=Math.floor(roll(b)*(i+1));[vals[i],vals[j]]=[vals[j],vals[i]];}STAT.forEach((st,i)=>target.current[st]=vals[i]);break;}
@@ -318,11 +357,16 @@ function round(b){
      case 'reduceDamage':{b.damageReduction??=[];b.damageReduction.push({side:s,from:t,until:t+op.turns-1,fraction:op.fraction});break;}
      case 'reviveOnce':{b.reviveCharges??={player:0,enemy:0};b.reviveCharges[s]++;break;}
      case 'resetEnemyAttack':target.current.attack=target.initial.attack;break;
-     case 'repeatPrevious':{if(t>1){const key=b.tables[s][t-2];if(key)fire(s,key,{source:'前ターン再発動',depth:depth+1});}break;}
-     case 'registerEndOfTurnStatGrowth':{b.statGrowth??=[];const [wh,st]=op.stat.includes('.')?op.stat.split('.'):['self',op.stat];b.statGrowth.push({source:s,target:wh==='enemy'?opp(s):s,stat:st,amount:originalGet(op.ref)*op.scale,from:t});break;}
+     case 'repeatPrevious':if(t>1)recall(b.tables[s][t-2]);break;
+     case 'registerEndOfTurnStatGrowth':{
+       b.statGrowth??=[];
+       const [wh,st]=op.stat.includes('.')?op.stat.split('.'):['self',op.stat];
+       b.statGrowth.push({key,source:s,target:wh==='enemy'?opp(s):s,stat:st,amount:originalGet(op.ref)*op.scale,from:t});
+       break;
+     }
      case 'chanceMagicConfuse':if(roll(b)<op.p){confused.add(opp(s));b.magicUntil=Math.max(b.magicUntil,t);}break;
      case 'magicOrDestroy':if(actor.current.magic>=target.current.magic)b.magicUntil=Math.max(b.magicUntil,t+2);else for(let i=t;i<=Math.min(5,t+1);i++)b.tables[opp(s)][i]=null;break;
-     case 'firstOrSecondBuff':if(first===s){actor.current.attack*=6;actor.current.defense*=.1;}else for(const i of [t+1,t+2])if(i<=6)b.forcedFirst[i]=s;break;
+     case 'firstOrSecondBuff':if(first===s){actor.current.attack*=6;actor.current.defense*=.1;}else for(const i of [t+1,t+2])reserveFirst(i,s);break;
      case 'sacrificeHp':{const loss=actor.current.hp*op.fraction;actor.current.hp-=loss;actor.current.attack+=loss*op.attackScale;break;}
      case 'equipmentSubtractScaled':for(const st of ['attack','defense','magic'])target.current[st]-=actor.activeEquipment[st]*op.fraction;break;
      case 'randomChoice':simpleSubops(roll(b)<op.p?op.opsA:op.opsB);break;
@@ -399,7 +443,7 @@ function round(b){
      case 'cureReflectConfuse':if(reflecting.has(opp(s))&&confused.has(s)){reflecting.delete(opp(s));confused.delete(s);}break;
      case 'ifMagicActiveThen':if(t<=b.magicUntil)simpleSubops(op.ops);break;
      case 'stealEquipmentHalf':for(const st of STAT){const v=target.activeEquipment[st]*.5;target.activeEquipment[st]-=v;target.current[st]-=v;actor.current[st]+=v;}break;
-     case 'magicRatioForceFirst':if(actor.current.magic>target.current.magic&&target.current.magic>0){const n=Math.min(6-t,Math.floor(actor.current.magic/target.current.magic));for(let i=1;i<=n;i++)b.forcedFirst[t+i]=s;}break;
+     case 'magicRatioForceFirst':if(actor.current.magic>target.current.magic&&target.current.magic>0){const n=Math.min(6-t,Math.floor(actor.current.magic/target.current.magic));for(let i=1;i<=n;i++)reserveFirst(t+i,s);}break;
      case 'deckCountAttackBoost':{let n=0;for(const side of op.sides==='both'?[s,opp(s)]:[s])n+=b.original[side].filter(k=>k&&getDevAttr(k)===op.attr).length;actor.current.attack*=1+n*op.scale;break;}
      case 'shamshelDp':{const dp=deckDp(opp(s),t-1);if(b.complete)break;if(dp>=2)b.tables[opp(s)][t-1]=null;if(dp>=3)actor.current.attack*=dp===3?1.5:2;if(dp>=5&&t<6)b.tables[opp(s)][t]=null;break;}
      case 'copyEnemyPositiveBoosts':for(const st of STAT)actor.current[st]+=Math.max(0,target.current[st]-target.initial[st]);break;
@@ -415,7 +459,13 @@ function round(b){
      case 'goldCompareBuff':{const a=externalNumber(s,'gold'),z=externalNumber(opp(s),'gold');if(b.complete)break;if(a>=z){const v=STAT.map(k=>({k,n:actor.current[k]})).sort((x,y)=>y.n-x.n);for(const x of v.slice(0,2))actor.current[x.k]*=2;}else for(const st of ['attack','defense','magic'])actor.current[st]=actor.initial[st];break;}
      case 'magicHalfAllStats':{const v=actor.current.magic*.5;for(const st of STAT)actor.current[st]+=v;break;}
      case 'assistCompareDestroyNext':{const a=externalNumber(s,'assistTotal'),z=externalNumber(opp(s),'assistTotal');if(!b.complete&&a>z&&t<6)b.tables[opp(s)][t]=null;break;}
-     case 'clearEnemyForcedFirst':for(const k of Object.keys(b.forcedFirst))if(Number(k)>t&&b.forcedFirst[k]===opp(s))delete b.forcedFirst[k];break;
+     case 'clearEnemyForcedFirst':{
+       for(const k of Object.keys(b.forcedFirst))if(Number(k)>t&&b.forcedFirst[k]===opp(s)){
+         delete b.forcedFirst[k];delete b.reservationHistory[k];
+         emit('effect',`${dev.name}：${target.name}の${k}Tの先攻確定を解除（通常の先攻設定に戻す）`);
+       }
+       break;
+     }
      case 'damageThisTurnDouble':target.current.hp-=turnReceived[s]*2;break;
      case 'stealHpToAttack':{const v=target.current.hp*op.fraction;target.current.hp-=v;actor.current.attack+=v;break;}
      case 'externalScaledAdd':actor.current[op.stat]+=externalNumber(s,op.key)*op.scale;break;
@@ -438,7 +488,18 @@ function round(b){
      case 'nemissaHarmonics':{const v=externalNumber(s,'harmonics');if(b.complete)break;if(ext.initiator!==s){markUnknown('ネミッサ：仕掛けた側の外部設定が必要');break;}target.current.hp-=Math.max(0,v-100)*4;break;}
      case 'deletedDevilCountBoost':{let count=0;for(const side of ['player','enemy'])for(let i=0;i<6;i++)if(b.original[side][i]&&!b.tables[side][i])count++;if(count){actor.current.attack*=1+count;actor.current.magic*=1+count;}break;}
      case 'cureStatuses':confused.delete(s);reflecting.delete(opp(s));b.sustained=b.sustained.filter(e=>e.target!==s);break;
-     case 'registerEnemyAllStatDrain':{const amount=actor.current.magic*op.fraction;b.statGrowth??=[];for(const st of STAT)b.statGrowth.push({source:s,target:opp(s),stat:st,amount:-amount,from:t});break;}
+     case 'registerEnemyAllStatDrain':{
+       const amount=actor.current.magic*op.fraction;
+       b.statGrowth??=[];
+       if(key==='catalog_254'){
+         // 同じ側のソラトが同じ対象に与える今後の減算だけを置換。過去分は戻さない。
+         const count=b.statGrowth.length;
+         b.statGrowth=b.statGrowth.filter(e=>!(e.key==='catalog_222'&&e.source===s&&e.target===opp(s)));
+         if(b.statGrowth.length<count)emit('effect',`ウプイリ：${target.name}へのソラトの呪いを上書き（既に減算した分は維持・暫定）`);
+       }
+       for(const st of STAT)b.statGrowth.push({key,source:s,target:opp(s),stat:st,amount:-amount,from:t});
+       break;
+     }
      case 'moiraConditional':{let found=false;for(let i=0;i<6;i++){const k=b.tables[opp(s)][i];if(k&&['死','ガミジン','デコラ・フォルター'].includes(D[k].name.replace(/^[○◎]/,''))){b.tables[opp(s)][i]=null;found=true;}}if(found){if(roll(b)<.5)target.current.hp=0;}else actor.current.magic*=1.5;break;}
      case 'kikimora':for(const st of ['attack','defense','magic']){const extra=Math.max(0,target.current[st]-target.initial[st]),missing=Math.max(0,actor.initial[st]-actor.current[st]);actor.current[st]+=extra;target.current[st]-=missing;}break;
      case 'destroyByAttrAndBoost':{let count=0;for(let i=0;i<6;i++){const k=b.tables[opp(s)][i];if(k&&getDevAttr(k)===op.attr){b.tables[opp(s)][i]=null;count++;}}actor.current.attack*=1+count*op.scale;break;}
@@ -604,13 +665,7 @@ function round(b){
      emit('caveat',msg);return;
     }
     emit('effect',`${dev.name}：${index+1}Tの${recalled?D[recalled].name:'空欄'}を参照`);
-    if(!recalled)break;
-    const phase=D[recalled].phase;
-    if(phase==='start')fire(s,recalled,{source:dev.name,depth:depth+1,sourceSlot:t-1});
-    else{
-     b.pending.push({turn:t,side:s,key:recalled,phase,sourceKey:key,sourceSlot:t-1});
-     emit('effect',`${D[recalled].name}の${phase==='before'?'攻撃前':phase==='after'?'攻撃後':'終了時'}実行を予約（取消条件は仮説）`);
-    }
+    recall(recalled);
     break;
    }
    case 'rabbit':{
@@ -685,7 +740,7 @@ function round(b){
    }
    case 'spring_bridget':{
     suppressed.add(opp(s));
-    if(t<6)b.forcedFirst[t+1]=s;
+    reserveFirst(t+1,s);
     emit('effect',`春ブリギット：当ターン敵デビルを阻止${t<6?'、'+(t+1)+'Tの先攻を予約':'（6Tのため次ターン予約なし）'}。同ターン後発ブリギットは予約を上書き`);break;
    }
    case 'newyear_ariel':{
@@ -763,7 +818,7 @@ function round(b){
      emit('caveat',msg);return;
     }
     emit('effect',`ブラウナ：${index+1}Tの${recalled?D[recalled].name:'空欄'}を参照`);
-    if(recalled)fire(s,recalled,{source:'ブラウナ',depth:depth+1,sourceSlot:t-1});break;
+    recall(recalled);break;
    }
    case 'shackled_magot':{
     const amount=integral(target.current.defense*0.4);
@@ -791,8 +846,7 @@ function round(b){
    if(!b.warnings.includes(msg))b.warnings.push(msg);
   }
   b.tables[enemy][t-1]=null;
-  const stages=D[stolen].phases||[D[stolen].phase];
-  for(const stage of stages){
+  for(const stage of stagesFor(stolen)){
    if(stage==='start')fire(side,stolen,{source:label,depth:depth+1,stage:stage});
    else b.pending.push({turn:t,side,key:stolen,phase:stage,sourceKey,sourceSlot});
   }
@@ -813,18 +867,19 @@ function round(b){
   }
   // Original slot is re-read at phase time: mutations earlier in the turn matter.
   const current=b.tables[s][t-1];
-  if(current&&(D[current].phases||[D[current].phase]).includes(p))fire(s,current,{stage:p});
+  if(current&&stagesFor(current).includes(p))fire(s,current,{stage:p});
   // The pending queue represents an explicit recall; it is not an extra set-slot.
   const matches=b.pending.filter(x=>x.turn===t&&x.side===s&&x.phase===p);
   b.pending=b.pending.filter(x=>!(x.turn===t&&x.side===s&&x.phase===p));
   for(const x of matches){
    if(b.complete||endTurn)break;
    if(b.tables[s][x.sourceSlot]!==x.sourceKey){emit('block',`${D[x.key].name}：呼出元${D[x.sourceKey].name}の枠消滅/変更により予約取消（暫定モデル）`);continue;}
-   fire(s,x.key,{source:`${D[x.sourceKey].name}からの予約`,sourceSlot:x.sourceSlot,stage:p});
+   fire(s,x.key,{source:`${D[x.sourceKey].name}からの予約`,sourceSlot:x.sourceSlot,stage:p,depth:x.depth});
   }
  }
  if(b.deathCurses)for(const curse of b.deathCurses)if(curse.due===t){b.fighters[curse.target].current.hp=0;emit('effect','死の宣告が発動');outcome();}
  emit('turn',`第${t}ターン（${b.fighters[first].name}先攻）`);
+ noteInitiative();
  if(t<=b.magicUntil)emit('effect',`魔力戦継続中（${t}T）／両者に適用。通常ダメージ式の流用は仮式`);
  for(const s of order){phase(s,'start');if(hellRewoundInThisRound||b.complete||endTurn)break;}
  if(!b.complete&&!endTurn)for(const s of order){
@@ -868,6 +923,8 @@ function round(b){
   if(!disabled.has(s)&&!b.blockedAttacks[s].has(t))phase(s,'after');
  }
  if(!b.complete&&!endTurn)for(const s of order){phase(s,'end');if(moraAdvancedInThisRound||b.complete)break;}
+ // 再発動・奪取の保留はこのラウンド限り。攻撃不能や打切りで残った分をヘル再訪時に実行しない。
+ b.pending.length=0;
  for(let i=tempUndo.length-1;i>=0;i--){const u=tempUndo[i];u.f.current[u.st]-=u.delta;}
  if(endTurn)emit('effect',`${D[turnStopSource].name}により当ターンを終了（後続の実体化・攻撃はなし）`,{rule:turnStopSource});
  // 継続効果は終了時能力と独立。クロリッサのターン打切り後も処理する。
@@ -881,7 +938,16 @@ function round(b){
    outcome();
   }
  }
- if(!b.complete&&b.statGrowth)for(const e of b.statGrowth)if(e.from<=t)b.fighters[e.target].current[e.stat]+=e.amount;
+ if(!b.complete&&b.statGrowth){
+  // 終了時の能力値増減は従来どおり一括適用し、次ターンや引き分けより先に復活・勝敗を判定。
+  // 増減と回復が競合したときの原作の判定順は未確認。
+  for(const e of b.statGrowth)if(e.from<=t){
+   const receiver=b.fighters[e.target];
+   receiver.current[e.stat]+=e.amount;
+   if(e.stat==='hp'&&e.amount!==0)emit('sustain',`${D[e.key].name}：${receiver.name}の体力${e.amount>0?'+':''}${fstr(e.amount)}（残り体力${fstr(receiver.current.hp)}）`,{side:e.source,key:e.key});
+  }
+  outcome();
+ }
  if(!b.complete&&(t===6||(moraAdvancedInThisRound&&b.turn>=6))){b.complete=true;b.outcome=c.mode==='trace'?'trace_complete':'draw';emit('result',c.mode==='trace'?'6ターンの発動順追跡完了（勝敗は未計算）':'6ターン終了。両者生存のため引き分け');}
  const snapshot={turn:t,first,events,fired,table:{player:[...b.tables.player],enemy:[...b.tables.enemy]},
   fighters:{player:{...b.fighters.player.current},enemy:{...b.fighters.enemy.current}},endTurn,outcome:b.outcome};

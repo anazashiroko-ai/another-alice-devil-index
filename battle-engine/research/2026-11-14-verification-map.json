@@ -9,8 +9,8 @@
     "manual": 43,
     "topLevelOpKinds": 169,
     "allOpKindsIncludingNested": 170,
-    "sharedOpKinds": 49,
-    "oneDevilOpKinds": 121,
+    "sharedOpKinds": 50,
+    "oneDevilOpKinds": 120,
     "evidence": {
       "verified": 8,
       "A": 42,
@@ -1221,10 +1221,13 @@
       "name": "clearEnemyForcedFirst",
       "family": "固有・その他",
       "members": [
+        214,
         246
       ],
       "mainObserved": [],
-      "partialObserved": [],
+      "partialObserved": [
+        214
+      ],
       "registryVerified": [],
       "nestedOnly": []
     },
@@ -8347,10 +8350,15 @@
       ],
       "minTurn": 1,
       "topLevelOperations": [
+        "clearEnemyForcedFirst",
         "damage"
       ],
       "nestedOperations": [],
       "operationParameters": [
+        {
+          "op": "clearEnemyForcedFirst",
+          "phase": "after"
+        },
         {
           "op": "damage",
           "ref": "enemy.hp",
@@ -8358,7 +8366,7 @@
           "phase": "after"
         }
       ],
-      "implementationNotes": "開始時に実体化、40%HP損失は説明文どおり攻撃後のみ。実戦ではウァレフォルの攻撃後効果との同ターン併存が見られ、マニ・エリ自身の40%実行は未確認。先攻確定解除は未実装。"
+      "implementationNotes": "開始時に実体化。攻撃後に相手の次ターン以降の先攻確定を解除し、現在体力の40%を減算。両効果・再発動は図鑑に基づく仮説で、原作ログでは未確認。"
     },
     {
       "id": 215,
