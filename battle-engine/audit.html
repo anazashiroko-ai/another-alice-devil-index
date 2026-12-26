@@ -24,7 +24,7 @@ function classify(x){const k=clean(x.name),s=String(x.ability||'');
   const reasons={partial:'主な効果はモデル化。ただし未解明の例外・タイミング・競合がある',description:'記述ベースの数値・状態モデル。原作完全一致未保証',verified:'主要な実戦規則を反映（全条件の保証ではない）',provisional:'確認済みの主効果のみ実装',legacy:'旧試作・再検証が必要',pending:'数値能力の実装なし'};
   if(!labels[r.status])return ['pending','分類不能','エンジン状態表の分類が不明'];
   if((x.id===347||x.id===354)&&r.status==='pending')return ['pending','能力未実装（意図的）','ヨハン系：変動するランダム召喚は再現しない。自由編成と役割が重なり、数値戦闘では判定不能で停止する。'];
-   return [r.status==='description'?'source':r.status,labels[r.status],reasons[r.status]];
+   return [r.status==='description'?'source':r.status,labels[r.status],reasons[r.status]+(r.notes?' ／ '+r.notes:'')+(r.abilityBaseline&&r.abilityBaseline!==x.ability?' ／ 図鑑能力文が基準版と相違':'')];
  }
 
  if(anames.has(k))return ['provisional','（仮）計算','雪崩ルシファーの低下差分×3・初期値への復元・当ターン札消去を仮定。実戦未照合'];
@@ -51,7 +51,7 @@ function classify(x){const k=clean(x.name),s=String(x.ability||'');
 function rows(){return catalog.map(x=>({data:x,decision:classify(x)}));}
 function render(){const target=$('entries');target.replaceChildren();if(!catalog.length){$('result-count').textContent='図鑑未読込';return;}
  const all=rows(),wanted=$('filter').value,q=clean($('query').value).toLowerCase();
- const shown=all.filter(x=>(wanted==='all'||x.decision[0]===wanted)&&(!q||(x.data.name+' '+x.decision[2]).toLowerCase().includes(q)));
+ const shown=all.filter(x=>(wanted==='all'||x.decision[0]===wanted)&&(!q||(/^#\d+$/.test(q)?q==='#'+x.data.id:(x.data.name+' '+x.decision[2]).toLowerCase().includes(q))));
  $('result-count').textContent=`表示 ${shown.length}体 / 全${all.length}体`;
  for(const x of shown){const d=x.data,cl=x.decision,div=document.createElement('div');div.className='result';
  const h=document.createElement('h3');h.textContent=`#${d.id} ${d.name}`;const tag=document.createElement('span');tag.className=cl[0];tag.textContent='【'+cl[1]+'】';h.append(tag);
@@ -89,6 +89,8 @@ function download(){if(!catalog.length){$('status').textContent='図鑑読み込
  const csv='\ufeff'+lines.map(r=>r.map(c=>'"'+String(c??'').replaceAll('"','""')+'"').join(',')).join('\r\n');
  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='四月島_デビル能力監査_全396体.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
 }
-$('refresh').addEventListener('click',refresh);$('file').addEventListener('change',async e=>{const f=e.target.files?.[0];if(!f)return;try{register(JSON.parse(await f.text()),'手元のJSON');}catch(e){$('status').textContent='読み込みエラー：'+e.message;}});$('filter').addEventListener('change',render);$('query').addEventListener('input',render);$('export').addEventListener('click',download);refresh().then(refreshModelStatus);
+$('refresh').addEventListener('click',refresh);$('file').addEventListener('change',async e=>{const f=e.target.files?.[0];if(!f)return;try{register(JSON.parse(await f.text()),'手元のJSON');}catch(e){$('status').textContent='読み込みエラー：'+e.message;}});$('filter').addEventListener('change',render);$('query').addEventListener('input',render);$('export').addEventListener('click',download);const picked=new URLSearchParams(location.search).get('id');
+if(picked&&/^\d+$/.test(picked)){$('filter').value='all';$('query').value='#'+picked;}
+refresh().then(refreshModelStatus);
 })();
 </script></body></html>

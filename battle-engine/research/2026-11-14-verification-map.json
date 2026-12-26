@@ -91,6 +91,7 @@
         364,
         365,
         369,
+        380,
         382,
         383,
         385,
@@ -137,6 +138,7 @@
         99,
         113,
         114,
+        127,
         130,
         136,
         144,
@@ -169,7 +171,6 @@
         352,
         355,
         379,
-        380,
         384,
         393
       ],
@@ -259,7 +260,6 @@
         339,
         345,
         367,
-        380,
         384
       ],
       "mainObserved": [
@@ -384,6 +384,7 @@
       "members": [
         16,
         77,
+        127,
         170,
         298,
         335,
@@ -403,6 +404,7 @@
       "name": "subtract",
       "family": "ステータス数値",
       "members": [
+        37,
         60,
         63,
         79,
@@ -768,7 +770,9 @@
       "name": "chanceMagic",
       "family": "攻撃・防御・状態",
       "members": [
+        22,
         39,
+        53,
         58
       ],
       "mainObserved": [],
@@ -902,6 +906,7 @@
       "name": "startMagic",
       "family": "攻撃・防御・状態",
       "members": [
+        37,
         55,
         374
       ],
@@ -2985,11 +2990,17 @@
       "stages": null,
       "minTurn": 1,
       "topLevelOperations": [
+        "chanceMagic",
         "multiply",
         "magicHit"
       ],
       "nestedOperations": [],
       "operationParameters": [
+        {
+          "op": "chanceMagic",
+          "p": 0.8,
+          "turns": 1
+        },
         {
           "op": "multiply",
           "who": "self",
@@ -3002,7 +3013,7 @@
           "op": "magicHit"
         }
       ],
-      "implementationNotes": "自魔力2倍で魔力攻撃。攻撃式は暫定。"
+      "implementationNotes": "80%で当ターン魔力戦。魔力2倍と魔力攻撃は従来の暫定計算。"
     },
     {
       "id": 23,
@@ -3405,10 +3416,19 @@
       "stages": null,
       "minTurn": 1,
       "topLevelOperations": [
-        "multiply"
+        "subtract",
+        "multiply",
+        "startMagic"
       ],
       "nestedOperations": [],
       "operationParameters": [
+        {
+          "op": "subtract",
+          "who": "enemy",
+          "stat": "magic",
+          "ref": "self.magic",
+          "scale": 0.5
+        },
         {
           "op": "multiply",
           "who": "self",
@@ -3416,9 +3436,13 @@
             "magic"
           ],
           "value": 1.5
+        },
+        {
+          "op": "startMagic",
+          "turns": 2
         }
       ],
-      "implementationNotes": null
+      "implementationNotes": "自魔力50%上昇、同量だけ敵魔力を減算。当ターンを含む2ターン魔力戦。"
     },
     {
       "id": 38,
@@ -3938,6 +3962,7 @@
       "stages": null,
       "minTurn": 1,
       "topLevelOperations": [
+        "chanceMagic",
         "multiply",
         "magicHit",
         "whenEnemyAttr"
@@ -3946,6 +3971,11 @@
         "damage"
       ],
       "operationParameters": [
+        {
+          "op": "chanceMagic",
+          "p": 0.75,
+          "turns": 1
+        },
         {
           "op": "multiply",
           "who": "self",
@@ -3959,6 +3989,7 @@
         },
         {
           "op": "whenEnemyAttr",
+          "scope": "deck",
           "attrs": [
             "土"
           ],
@@ -3966,12 +3997,12 @@
             {
               "op": "damage",
               "ref": "enemy.hp",
-              "scale": 0.2
+              "scale": 0.5
             }
           ]
         }
       ],
-      "implementationNotes": "自魔力2倍の魔力攻撃、敵が土属性なら追加。"
+      "implementationNotes": "75%で当ターン魔力戦。魔力2倍で魔力攻撃。敵の初期編成に土がいれば攻撃直後の敵体力50%を一度追加減算（体力の参照先・時点は暫定）。"
     },
     {
       "id": 54,
@@ -6020,15 +6051,25 @@
       "stages": null,
       "minTurn": 1,
       "topLevelOperations": [
-        "reviveOnce"
+        "reviveOnce",
+        "destroyEnemy",
+        "noAttack"
       ],
       "nestedOperations": [],
       "operationParameters": [
         {
           "op": "reviveOnce"
+        },
+        {
+          "op": "destroyEnemy",
+          "offset": 0
+        },
+        {
+          "op": "noAttack",
+          "who": "enemy"
         }
       ],
-      "implementationNotes": "通常アグライアの復活、原文のただし以降は不明。"
+      "implementationNotes": "体力1で復活。当ターンの敵デビル消滅・敵行動停止。「ただし…」の条件は未判明。"
     },
     {
       "id": 128,
@@ -12917,45 +12958,21 @@
       "stages": null,
       "minTurn": 1,
       "topLevelOperations": [
-        "add",
-        "noAttack"
+        "multiply"
       ],
       "nestedOperations": [],
       "operationParameters": [
         {
-          "op": "add",
+          "op": "multiply",
           "who": "self",
-          "stat": "attack",
-          "ref": "self.base.attack",
-          "scale": 2.5
-        },
-        {
-          "op": "add",
-          "who": "self",
-          "stat": "defense",
-          "ref": "self.base.defense",
-          "scale": 2.5
-        },
-        {
-          "op": "add",
-          "who": "self",
-          "stat": "hp",
-          "ref": "self.base.hp",
-          "scale": 2.5
-        },
-        {
-          "op": "add",
-          "who": "self",
-          "stat": "magic",
-          "ref": "self.base.magic",
-          "scale": 2.5
-        },
-        {
-          "op": "noAttack",
-          "who": "enemy"
+          "stats": [
+            "attack",
+            "defense"
+          ],
+          "value": 2
         }
       ],
-      "implementationNotes": "相手特定時の効果は未記載。"
+      "implementationNotes": "攻撃力と守備力を各2倍。特定相手への追加効果は未判明。"
     },
     {
       "id": 381,

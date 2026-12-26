@@ -39,15 +39,15 @@
 
 | 共通演算名 | 機構（暫定自動分類） | 関係デビル数 | 主経路A | 部分B | verified | 既存証拠に紐づく図鑑ID（例） |
 |---|---|---:|---:|---:|---:|---|
-| `multiply` | ステータス数値 | 66 | 2 | 2 | 0 | #1、#3、#14、#242 |
+| `multiply` | ステータス数値 | 67 | 2 | 2 | 0 | #1、#3、#14、#242 |
 | `noAttack` | 攻撃・防御・状態 | 51 | 2 | 0 | 0 | #73、#276 |
 | `set` | ステータス数値 | 31 | 1 | 0 | 0 | #110 |
-| `add` | ステータス数値 | 24 | 1 | 1 | 0 | #110、#185 |
+| `add` | ステータス数値 | 23 | 1 | 1 | 0 | #110、#185 |
 | `damage` | 攻撃・防御・状態 | 24 | 1 | 3 | 0 | #4、#21、#26、#214 |
 | `swap` | ステータス数値 | 16 | 1 | 0 | 0 | #40 |
 | `transfer` | ステータス数値 | 14 | 1 | 0 | 0 | #346 |
-| `destroyEnemy` | デビル枠・再発動 | 11 | 0 | 0 | 0 | — |
-| `subtract` | ステータス数値 | 9 | 0 | 2 | 0 | #60、#375 |
+| `destroyEnemy` | デビル枠・再発動 | 12 | 0 | 0 | 0 | — |
+| `subtract` | ステータス数値 | 10 | 0 | 2 | 0 | #60、#375 |
 | `suppressEnemy` | 攻撃・防御・状態 | 9 | 0 | 0 | 0 | — |
 | `tempMultiply` | ステータス数値 | 8 | 0 | 1 | 0 | #14 |
 | `destroyAllEnemyAttr` | デビル枠・再発動 | 6 | 0 | 0 | 0 | — |
@@ -71,7 +71,7 @@
 | `attributeKindsBoost` | ステータス数値 | 2 | 0 | 0 | 0 | — |
 | `cancelMagic` | 攻撃・防御・状態 | 2 | 0 | 0 | 0 | — |
 | `chanceBlockEnemyAttack` | 攻撃・防御・状態 | 2 | 0 | 0 | 0 | — |
-| `chanceMagic` | 攻撃・防御・状態 | 2 | 0 | 0 | 0 | — |
+| `chanceMagic` | 攻撃・防御・状態 | 4 | 0 | 0 | 0 | — |
 | `coppeliaDoll` | 装備・外部情報 | 2 | 0 | 0 | 0 | — |
 | `damageLastHit` | 攻撃・防御・状態 | 2 | 0 | 0 | 0 | — |
 | `destroyBothDevilsForTurns` | デビル枠・再発動 | 2 | 0 | 0 | 0 | — |
@@ -82,7 +82,7 @@
 | `reduceEnemyDefenseLastHit` | 攻撃・防御・状態 | 2 | 0 | 0 | 0 | — |
 | `restoreIfBelow` | 条件・分岐 | 2 | 0 | 0 | 0 | — |
 | `sacrificeHp` | 攻撃・防御・状態 | 2 | 0 | 0 | 0 | — |
-| `startMagic` | 攻撃・防御・状態 | 2 | 0 | 0 | 0 | — |
+| `startMagic` | 攻撃・防御・状態 | 3 | 0 | 0 | 0 | — |
 | `stealEnemyMagicToHp` | 攻撃・防御・状態 | 2 | 0 | 0 | 0 | — |
 | `swapHighestLowest` | ステータス数値 | 2 | 0 | 0 | 0 | — |
 | `swapOtherSlots` | デビル枠・再発動 | 2 | 0 | 0 | 0 | — |
@@ -374,7 +374,7 @@
 | #18 ガープ | partial | `chanceSwap` | 観測の対応付け未了 |
 | #19 フルフル | partial | `damage` | 観測の対応付け未了 |
 | #20 マルコシアス | description | `multiply` | 観測の対応付け未了 |
-| #22 フェニックス | partial | `multiply`＋`magicHit` | 観測の対応付け未了 |
+| #22 フェニックス | partial | `chanceMagic`＋`multiply`＋`magicHit` | 観測の対応付け未了 |
 | #23 ハルファス | description | `transfer` | 観測の対応付け未了 |
 | #24 マルファス | description | `transfer` | 観測の対応付け未了 |
 | #25 ラウム | description | `transfer` | 観測の対応付け未了 |
@@ -388,7 +388,7 @@
 | #34 オセ | description | `reset` | 観測の対応付け未了 |
 | #35 ウァプラ | description | `multiply` | 観測の対応付け未了 |
 | #36 アンドラス | partial | `assistThreshold` | 観測の対応付け未了 |
-| #37 ベリアル | description | `multiply` | 観測の対応付け未了 |
+| #37 ベリアル | description | `subtract`＋`multiply`＋`startMagic` | 観測の対応付け未了 |
 | #38 デカラビア | partial | `multiply`＋`damage` | 観測の対応付け未了 |
 | #39 ダンタリオン | partial | `chanceMagic` | 観測の対応付け未了 |
 | #42 ゼパル | partial | `whenEnemyAttr` | 観測の対応付け未了 |
@@ -401,7 +401,7 @@
 | #50 ザガン | description | `multiply`＋`set` | 観測の対応付け未了 |
 | #51 ウァラク | partial | `ifPreviousDevil` | 観測の対応付け未了 |
 | #52 フラウロス | partial | `ifPreviousDevil` | 観測の対応付け未了 |
-| #53 アムドゥスキアス | partial | `multiply`＋`magicHit`＋`whenEnemyAttr` | 観測の対応付け未了 |
+| #53 アムドゥスキアス | partial | `chanceMagic`＋`multiply`＋`magicHit`＋`whenEnemyAttr` | 観測の対応付け未了 |
 | #54 サキュバス | partial | `orderHighestBuff` | 観測の対応付け未了 |
 | #55 ベリト | partial | `stealEnemyMagicToHp`＋`startMagic` | 観測の対応付け未了 |
 | #57 キマリス | description | `multiply` | 観測の対応付け未了 |
@@ -457,7 +457,7 @@
 | #123 ケット・シー | partial | `catSidhe` | 観測の対応付け未了 |
 | #124 アリトン | partial | `multiply` | 観測の対応付け未了 |
 | #126 オリエンス | partial | `forceFirst`＋`chanceBlockEnemyAttack` | 観測の対応付け未了 |
-| #127 アグライア | partial | `reviveOnce` | 観測の対応付け未了 |
+| #127 アグライア | partial | `reviveOnce`＋`destroyEnemy`＋`noAttack` | 観測の対応付け未了 |
 | #128 サリエル | partial | `destroyAllEnemyAttr` | 観測の対応付け未了 |
 | #129 マスティマ | partial | `add`＋`mastimaBeelzebub` | 観測の対応付け未了 |
 | #130 スワニール | partial | `enemyAttackToHp`＋`noAttack` | 観測の対応付け未了 |
@@ -668,7 +668,7 @@
 | #376 エルズリー | partial | `externalScaledAdd` | 観測の対応付け未了 |
 | #377 ◎時を駆けるヴィネ | partial | `repeatPrevious`＋`resetEnemyAttack` | 観測の対応付け未了 |
 | #379 握手を求めるチェシャ猫 | partial | `noAttack`＋`destroyEnemy` | 観測の対応付け未了 |
-| #380 満面の笑みを讃えるミノタウロス | partial | `add`＋`noAttack` | 観測の対応付け未了 |
+| #380 満面の笑みを讃えるミノタウロス | partial | `multiply` | 観測の対応付け未了 |
 | #381 謹賀新年・アリエル | description | **手書き個別処理** | 観測の対応付け未了 |
 | #382 エルピオーネ婦妻 | partial | `multiply`＋`reviveOnce` | 観測の対応付け未了 |
 | #383 哲学者の土・ミノタウロス | partial | `multiply` | 観測の対応付け未了 |

@@ -15,9 +15,15 @@ function main(){
  const models=new Map();for(const [key,d] of Object.entries(E.D))if(d.model){const n=name(d.name);if(models.has(n))throw Error('Duplicate model '+n);models.set(n,{key,d});}
  const tiers={'field-verified':'verified','field-provisional':'provisional','explicit-provisional':'provisional','source-model':'description','description-model':'description','description-partial':'partial','legacy-preview':'legacy'};
  const counts={verified:0,provisional:0,description:0,partial:0,legacy:0,pending:0},seen=new Set();
- const entries=source.map(x=>{if(seen.has(x.id))throw Error('Duplicate catalog ID '+x.id);seen.add(x.id);const found=models.get(name(x.name)),tier=found?found.d.tier:'pending',status=found?tiers[tier]:'pending';if(!status)throw Error('Unknown model tier '+tier);counts[status]++;return {id:x.id,name:x.name,status,tier,engineKey:found?found.key:null,notes:found?found.d.notes||null:null};});
+ const phases={start:'ターン開始時',before:'攻撃時',after:'攻撃後',end:'ターン終了時'};
+ const baseline=JSON.parse(get('battle-engine/src/catalog-baseline.json'));
+ const entries=source.map((x,index)=>{
+  if(x.id!==index+1||!x.tags.length||!x.timing.length)throw Error('Invalid catalog entry '+x.id);
+  if(seen.has(x.id))throw Error('Duplicate catalog ID '+x.id);seen.add(x.id);const found=models.get(name(x.name)),tier=found?found.d.tier:'pending',status=found?tiers[tier]:'pending';if(!status)throw Error('Unknown model tier '+tier);counts[status]++;const d=found&&found.d;
+  const timing=d?[...new Set((d.phases||[d.phase]).map(p=>phases[p]))]:[];
+  return {id:x.id,name:x.name,status,tier,attr:d?d.attr:null,dp:d?d.dp:null,timing,abilityBaseline:baseline[x.id]||null,engineKey:found?found.key:null,notes:found?found.d.notes||null:null};});
  if(source.length-counts.pending!==models.size)throw Error('Model mismatch');
- save('dist/engine-status.json',JSON.stringify({schemaVersion:1,engineVersion:version,source:'battle-engine/src/kei_unified_engine_v0_4_8.js',note:'実装状況は研究エンジン由来。原作の能力説明を上書きしない。partialは未解明要素を含む。',counts,devils:entries},null,2)+'\n');
+ save('dist/engine-status.json',JSON.stringify({schemaVersion:2,engineVersion:version,source:'battle-engine/src/kei_unified_engine_v0_4_8.js',note:'実装状況は研究エンジン由来。原作の能力説明を上書きしない。partialは未解明要素を含む。',counts,devils:entries},null,2)+'\n');
  const catalog=get('dist/index.html');if(!/^var DEVILS=.*;$/m.test(catalog))throw Error('Embedded catalog missing');save('dist/index.html',catalog.replace(/^var DEVILS=.*;$/m,()=> 'var DEVILS='+JSON.stringify(source)+';'));
  const normal=get('battle-engine/index.html');save('battle-engine/index.html',scripts(normal,[base,batch,core]).replace(/004\.\d/g,version));
  let babel,env,polyfill;try{babel=require('@babel/core');env=require('@babel/preset-env');polyfill=getPolyfill();}catch(e){throw Error('Legacy build requires @babel/core, @babel/preset-env, core-js-bundle: '+e.message);}

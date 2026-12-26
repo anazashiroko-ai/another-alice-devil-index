@@ -593,7 +593,8 @@ check('5T終了の体力減算で決着し、倒れた側は6Tに行動しない
 check('ソラト：6Tに装備体力の70%を引いた時点で決着。復活があれば先に消費',()=>{
  const p=blank();p[5]=sorath;
  for(const revive of [false,true]){
-  const b=memoBattle(p,revive?['catalog_127']:[],{hp:700,equip:{hp:1000}});
+  // 強化アグライアが初撃201を防ぐため、6T直前の体力を両条件で揃える。
+  const b=memoBattle(p,revive?['catalog_127']:[],{hp:revive?499:700,equip:{hp:1000}});
   assert.equal(b.turns[4].fighters.enemy.hp,695);
   assert.equal(b.turns[5].fighters.enemy.hp,revive?1:-5);
   assert.equal(b.outcome,revive?'draw':'winner:player');
@@ -725,6 +726,41 @@ check('モーラ→ヘル：未使用予約を初回3Tに適用した場合だ�
  const skipped=memoBattle([null,'catalog_295'],[null,brigit]);
  assert(!skipped.turns.some(t=>t.turn===3));
  assert(!skipped.events.some(e=>e.reservation));
+});
+
+check('強化ベリアル：上昇分を敵から引き、当ターンを含む2ターン魔力戦',()=>{
+ const b=memoBattle(['belial'],[],{rounds:1,magic:1200,enemyMagic:2000});
+ assert.equal(b.fighters.player.current.magic,1800);
+ assert.equal(b.fighters.enemy.current.magic,1400);
+ assert.equal(b.magicUntil,2);
+});
+check('強化アグライア：現札消滅と攻撃停止、次ターンは攻撃可能',()=>{
+ const b=memoBattle(['catalog_127'],['marbas'],{rounds:1});
+ assert.equal(E.D.catalog_127.dp,5);
+ assert.equal(b.tables.enemy[0],null);
+ assert.equal(b.fighters.enemy.current.attack,1000);
+ assert.equal(b.fighters.player.current.hp,100000);
+ assert.equal(b.reviveCharges.player,1);
+ E.round(b);assert(b.fighters.player.current.hp<100000);
+});
+check('フェニックスとアムドゥスキアス：乱数約0.777で80%だけ成功、土の判定は全枠で一度',()=>{
+ const run=(id,slots,seed=12345)=>{
+  const p=blank(),e=blank();p[0]='catalog_'+id;
+  for(const n of slots)e[n]='catalog_4';
+  const b=E.createBattle(config(p,e,{randomSeed:seed}));E.round(b);return b;
+ };
+ assert.equal(run(22,[]).magicUntil,1);
+ assert.equal(run(53,[]).magicUntil,0);
+ assert.equal(run(53,[],1).magicUntil,1);
+ const hp=a=>run(53,a).fighters.enemy.current.hp;
+ assert.equal(hp([5]),hp([1,5]));
+ assert(Math.abs(hp([5])-hp([])/2)<5000);
+});
+check('満面の笑みを讃えるミノタウロス：攻守2倍、魔力不変、敵の攻撃あり',()=>{
+ const b=memoBattle(['catalog_380'],[],{rounds:1});
+ const x=b.fighters.player.current;
+ assert.equal(x.attack,2000);assert.equal(x.defense,10000);
+ assert.equal(x.magic,1000);assert(x.hp<100000);
 });
 
 console.log('004.8 suite:',tests,'defined assertions passed (other versions have separate suites)');
