@@ -8035,7 +8035,7 @@
       "ruleKind": "declarative",
       "phase": "start",
       "stages": null,
-      "minTurn": 4,
+      "minTurn": 1,
       "topLevelOperations": [
         "scheduleDeathCurse"
       ],

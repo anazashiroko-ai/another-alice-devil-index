@@ -1,0 +1,201 @@
+'use strict';
+const assert=require('node:assert/strict');
+const {test}=require('node:test');
+const fs=require('node:fs');
+const E=require('../battle-engine/src/kei_unified_engine_v0_4_8.js');
+const P=require('./src/planner.js')(E,require('../dist/devils.json'),require('../dist/engine-status.json'));
+const raw={
+ owned:'ﾊﾟｲﾓﾝ/ﾌﾚｲﾔ',dp:6,player:{base:{attack:100,defense:1000,hp:2000,magic:500}},
+ mode:'person',enemy:{name:'テスト',base:{attack:2000,defense:1000,hp:20000,magic:4000}},
+ decks:'-',orders:64
+};
+const plan=(options={})=>P.prepare({...raw,...options});
+const deck=P.parseDeck;
+const fixture='40/287';
+const count=f=>Object.values(f).reduce((n,x)=>n+x,0);
+const blank=()=>Array(6).fill(0);
+const large={base:{attack:2000,defense:3000,hp:50000,magic:3200}};
+const wide={mode:'wide',orders:8,dp:14,owned:'7/40/287/143/3/64/127/386/73/141/244/53',player:{base:{attack:5000,defense:4000,hp:16000,magic:7200}}};
+
+test('配布HTMLと組み込み元は一致する',()=>{
+ assert.ok(fs.readFileSync(__dirname+'/index.html','utf8')===require('./build.cjs')());
+});
+test('図鑑の分類・実装照合・最短Tを全件検査し、使用可能な札を実際に配置する',()=>{
+ assert.equal(P.rows.length,396);
+ assert.equal(P.rows.filter(x=>!x.reason).length,387);
+ assert.equal(P.rows.filter(x=>x.reason==='DP未記載').length,5);
+ assert.equal(P.rows.filter(x=>x.reason==='戦闘モデルなし').length,4);
+ assert.deepEqual(P.owned('ｱﾑﾄﾞｩｽｷｱｽ／ｱｸﾞﾗｲｱ/ﾍﾞﾘｱﾙ').ids,[37,53,127]);
+ for(const [tag,ids] of [['ダメージ吸収',[93,102]],['ダメージ軽減',[211,212,251,320]],['ダメージ無効化',[257]]]){
+  for(const id of ids){
+   const tags=P.byId.get(id).tags;
+   assert.ok(tags.includes(tag));assert.ok(!tags.includes('追加ダメージ'));
+  }
+ }
+ const p=plan();
+ for(const r of P.rows){
+  if(r.reason)continue;
+  const d=blank();d[r.min-1]=r.id;
+  assert.equal(P.violation(d),'');
+  assert.ok(P.replay(p,d,0).complete,r.name);
+  if(r.min>1){d[r.min-1]=0;d[r.min-2]=r.id;assert.match(P.violation(d),/以降/)}
+ }
+});
+test('半角カナ、丸印、全角スラッシュ、重複、図鑑ID、名称不一致、保留札を分ける',()=>{
+ const x=P.owned('ﾊﾟｲﾓﾝ／ﾌﾚｲﾔ、パイモン, #53\nディアーナ／ｱｸﾞﾗｲｱ/383/347/未登録');
+ assert.deepEqual(x.ids,[40,53,127,141,287]);assert.equal(x.duplicate,1);
+ assert.equal(x.excluded.length,2);assert.deepEqual(x.missing,['未登録']);
+ assert.throws(()=>plan({owned:'7/未登録'}),/図鑑にない/);
+ assert.throws(()=>plan({owned:'383'}),/DP未記載/);
+ assert.deepEqual(deck('－/ﾊﾟｲﾓﾝ//ﾌﾚｲﾔ／?'),[0,40,0,287,-1,0]);
+});
+test('素値と補正を双方で保存し、能力用アシストの未指定・0・上書きを区別',()=>{
+ const p=plan({player:{...raw.player,assist:{attack:0,hp:100},equipment:{attack:20,hp:-10}},
+  enemy:{...raw.enemy,assist:{attack:11,defense:0,hp:5,magic:0},equipment:{defense:3},extra:{assistCount:5}}});
+ const c=P.config(p,deck(fixture),0),b=E.createBattle(c);
+ assert.equal(b.fighters.player.initial.hp,2090);assert.equal(b.fighters.player.initial.attack,120);
+ assert.equal(b.fighters.player.base.hp,2000);assert.equal(b.fighters.enemy.initial.defense,1003);
+ assert.equal(c.external.player.assistTotal,undefined);assert.equal(c.external.player.assist_attack,0);
+ assert.equal(c.external.player.assist_defense,undefined);assert.equal(c.external.enemy.assistTotal,16);
+ assert.equal(c.external.enemy.assistCount,5);
+ const q=plan({player:{...raw.player,extra:{assistTotal:0}}});assert.equal(q.fixtures[0].external.player.assistTotal,0);
+ for(const bad of [{dp:''},{player:{}},{enemy:{}},{dp:-1},{player:{base:{...raw.player.base,hp:0}}}])assert.throws(()=>plan(bad));
+});
+test('所持・重複・同時禁止・属性・ターン・負DPをチェック',()=>{
+ assert.match(P.violation(deck('1'),5,new Set([3])),/未所持/);
+ assert.match(P.violation(deck('1/1')),/重複/);
+ assert.match(P.violation(deck('260/173')),/同時/);
+ assert.match(P.violation(deck('221/40')),/闇属性/);
+ assert.match(P.violation(deck('7/200')),/風属性/);
+ assert.match(P.violation(deck('291')),/2T/);
+ assert.match(P.violation(deck('-/-/213')),/4T/);
+ assert.equal(P.violation(deck('7/372'),1),'');
+ assert.throws(()=>plan({decks:'7',enemyDP:3}),/上限/);
+ assert.throws(()=>plan({decks:'1/3/7/9/10/13/32'}),/7枠/);
+ assert.throws(()=>plan({decks:'1\n'.repeat(13)}),/12行/);
+ assert.throws(()=>plan({decks:'347'}),/モデルなし/);
+});
+test('仮想敵の5型と開始値、装備、アシスト、相手DPに応じた絞り込み',()=>{
+ const p=plan({...wide,budget:31507,simAssist:907,equipPct:30});
+ assert.equal(p.fixtures.length,20);assert.equal(new Set(p.fixtures.map(f=>f.kind)).size,5);
+ for(const f of p.fixtures){
+  const x=f.enemy;assert.equal(count(x.base)+count(x.equipment)+count(x.assist),31507);
+  assert.equal(count(x.equipment),9452);assert.equal(count(x.assist),907);assert.equal(P.violation(f.deck),'');
+ }
+ const s=plan({mode:'style',types:['magic','hp'],enemyDP:12});
+ assert.equal(s.fixtures.length,5);
+ assert.ok(s.fixtures.every(f=>['魔力型','体力型'].includes(f.kind)&&P.cost(f.deck)<=12));
+ assert.throws(()=>plan({mode:'style',types:[]}),/型/);
+ assert.throws(()=>plan({mode:'wide',budget:200,simAssist:300}),/体力/);
+});
+test('指定表、未知枠の補完、重複除去、数値指定、個人の配置未指定を区別',()=>{
+ const p=plan({mode:'tables',types:['attack','hp'],decks:'40/287\nﾊﾟｲﾓﾝ/ﾌﾚｲﾔ\n7/-/?'});
+ assert.equal(p.fixtures.length,10);
+ for(const f of p.fixtures.filter(f=>f.deck[0]===7)){assert.equal(f.deck[1],0);assert.ok(f.deck[2]);assert.equal(P.violation(f.deck),'')}
+ const fixed=plan({mode:'tables',exact:true,decks:'7/?',enemyDP:1});
+ assert.deepEqual(fixed.fixtures.map(x=>x.deck),[deck('7/372')]);
+ assert.equal(plan({mode:'person',decks:''}).fixtures.length,12);
+ assert.equal(plan({decks:'-'}).fixtures.length,1);
+ assert.throws(()=>plan({mode:'tables',exact:true,decks:''}),/テーブル/);
+});
+test('全先攻順と指定順、乱数の第一抽選の層化',()=>{
+ const p=plan({samples:8});
+ assert.equal(new Set(p.masks).size,64);assert.equal(P.groupSize(p),512);
+ assert.equal(P.orderLabel(plan({orders:'fixed',fixed:'自敵/自敵/自敵'}).masks[0]),'自敵自敵自敵');
+ assert.throws(()=>plan({orders:'fixed',fixed:'自敵'}),/6文字/);
+ assert.deepEqual(p.seeds.map(x=>{x^=x<<13;x^=x>>>17;x^=x<<5;return x>>>29}),[0,1,2,3,4,5,6,7]);
+});
+test('20系列の初回抽選でアムドゥスキアス75%とガミジン20%を再現',()=>{
+ const p=plan({owned:'53/2',player:large,enemy:large,samples:20,orders:'fixed',fixed:'自敵自敵自敵'});
+ assert.equal(P.groupSize(p),20);
+ let magic=0;
+ for(let i=0;i<20;i++){
+  const b=E.createBattle(P.config(p,deck('53'),i));E.round(b);
+  if(b.magicUntil===1)magic++;
+ }
+ assert.equal(magic,15);
+ assert.deepEqual(P.evaluate(p,deck('-/-/2')).counts,[4,16,0,0]);
+});
+test('配置列挙を別の総当たりと照合。高コスト札の後の負DPを取りこぼさない',()=>{
+ const p=plan({owned:'7/282/372/291',dp:1});
+ const generate=(a=[],out=[])=>{
+  if(a.length===6){if(a.some(Boolean)&&!P.violation(a,p.dp))out.push(a.join());return out}
+  for(const id of [0,...p.inventory.ids])generate([...a,id],out);return out;
+ };
+ const all=P.candidates(p,10000);
+ assert.deepEqual(all.map(x=>x.join()).sort(),generate().sort());
+ assert.ok(all.some(d=>d[0]===7&&d[5]===372));
+ const risky=P.candidates(plan({owned:'64/100',dp:20}),1000);
+ assert.ok(risky.every(d=>!d.includes(64)||d.indexOf(100)<d.indexOf(64)));
+});
+test('11月の対照例を再現。相手の初手で配置を遅らせ、魔力過多では交換を外す',async()=>{
+ const p=plan(),a=await P.search(p);
+ assert.equal(a.exhaustive,true);assert.equal(a.checked,36);assert.equal(a.n,256);
+ assert.deepEqual(a.picks[0].deck,deck(fixture));assert.deepEqual(a.picks[0].counts,[256,0,0,0]);
+ assert.equal(a.picks[0].turnSum,512);assert.equal(a.picks[0].effects.length,2);
+ assert.equal(a.picks[0].effects[0].lost,256);
+ const blocked=plan({decks:'148'}),counter=await P.search(blocked);
+ assert.deepEqual(P.evaluate(blocked,deck(fixture)).counts,[128,0,128,0]);
+ assert.deepEqual(counter.picks[0].deck,deck('-/40/287'));assert.equal(counter.picks[0].counts[0],256);
+ const magic=plan({enemy:{base:{...raw.enemy.base,magic:30000}}});
+ assert.deepEqual(P.evaluate(magic,deck(fixture)).counts,[0,0,256,0]);
+ const best=(await P.search(magic)).picks[0];assert.ok(!best.deck.includes(40));assert.equal(best.counts[0],256);
+});
+test('勝ち数、敗戦回避、苦手対面の優先順位と判定不能の扱い',async()=>{
+ const x={counts:[12,0,4,0],worst:2},y={counts:[10,5,1,0],worst:4};
+ assert.ok(P.compare(x,y,'wins')<0);assert.ok(P.compare(x,y,'safety')>0);assert.ok(P.compare(x,y,'worst')>0);
+ const p=plan({owned:'244',decks:'244',player:large,enemy:large});
+ const a=P.evaluate(p,deck('244'));assert.deepEqual(a.counts,[0,0,0,256]);
+ await assert.rejects(P.search(p),/判定不能/);
+});
+test('全候補の順位・採点・対面別再生が、戦闘器の独立実行と一致する',async()=>{
+ const p=plan({orders:4,decks:'148\n7\n-',effort:'all'}),results=await P.search(p);
+ const scored=P.candidates(p,100).map(d=>P.evaluate(p,d));
+ assert.equal(scored.length,results.checked);
+ for(const r of scored){
+  assert.ok(P.compare(results.picks[0],r,p.goal)<=0);
+  checkReplay(p,r);
+ }
+});
+function checkReplay(p,r){
+ const counts=[0,0,0,0];
+ for(let i=0;i<r.vector.length;i++){
+  const b=E.playAll(E.createBattle(P.config(p,r.deck,i)));
+  const outcome=['winner:player','draw','winner:enemy','undetermined'].indexOf(b.outcome);
+  assert.equal(r.vector[i],outcome*8+b.turns.at(-1).turn,'試行 '+i+' / '+r.deck);
+  counts[outcome]++;
+ }
+ assert.deepEqual(r.counts,counts);
+}
+test('乱数、再発動、先攻予約、巻き戻り、ターン消化がある対面で省略計算を検証',()=>{
+ const p=plan({owned:'53/213/285/295/271/2',decks:'-\n3/53/-/213',player:large,enemy:large,orders:8,samples:8});
+ assert.deepEqual(p.targets,[1,2,3]);
+ for(const text of ['53/-/2/213','271/295/-/285','3/53','-/-/2']){
+  const d=deck(text);assert.equal(P.violation(d),'');checkReplay(p,P.evaluate(p,d));
+ }
+});
+test('探索上限・中止・DP不足を明示し、全探索の指定を無断で簡易探索にしない',async()=>{
+ await assert.rejects(P.search(plan({...wide,effort:'all'})),/全探索の上限/);
+ await assert.rejects(P.search(plan({dp:0})),/手持ち/);
+ await assert.rejects(P.search(plan(),()=>{},()=>true),/中止/);
+});
+test('大きい探索での再現性、合法性、別案の補完数、共通敗戦の集計',async()=>{
+ const p=plan({...wide,effort:'quick'}),a=await P.search(p);
+ assert.equal(a.exhaustive,false);assert.ok(a.screened>a.checked);assert.ok(a.picks.length>=2);
+ assert.deepEqual(a.picks.map(x=>x.deck),(await P.search(p)).picks.map(x=>x.deck));
+ const coverage=new Set(),top=a.picks[0];
+ for(const x of a.picks){
+  assert.equal(P.violation(x.deck,p.dp,new Set(p.inventory.ids)),'');
+  assert.equal(count(x.counts),a.n);assert.equal(x.first+x.second,x.counts[0]);
+  let gained=0,rescued=0,forfeited=0;
+  for(const [i,v] of x.vector.entries()){
+   if(P.mark(v)===0){
+    if(!coverage.has(i))gained++;
+    if(P.mark(top.vector[i])===2)rescued++;
+    coverage.add(i);
+   }else if(P.mark(top.vector[i])===0)forfeited++;
+  }
+  if(x!==top){assert.equal(x.newWins,gained);assert.equal(x.rescued,rescued);assert.equal(x.forfeited,forfeited)}
+ }
+ assert.equal(a.commonLoss,top.vector.filter((_,i)=>a.picks.every(x=>P.mark(x.vector[i])===2)).length);
+});

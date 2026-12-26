@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#123e3b">
+<title>デビルテーブル自動提案エンジン｜Another × Alice</title>
+<style>
+:root{--ink:#163532;--green:#11675d;--deep:#103f3b;--muted:#526966;--paper:#faf9f5;--line:#d5dfd9;--mint:#e8f4ee;--gold:#e5c27e;--warn:#974429;--cream:#fbf1df;--serif:"Yu Mincho","Hiragino Mincho ProN","Noto Serif CJK JP",serif}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:15px/1.65 system-ui,-apple-system,"Hiragino Sans",Meiryo,sans-serif;color:var(--ink);background:#f3f4ef;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+a{color:var(--green);text-underline-offset:3px}
+main,.wrap{width:min(1152px,94%);margin:auto}
+header{background:var(--deep);color:white;border-bottom:3px solid var(--gold);position:relative;overflow:hidden}
+nav,.row,.bar,.title,.runline,.between{display:flex;align-items:center;gap:12px}
+nav,.between,.bar{justify-content:space-between}
+nav{position:relative;z-index:1;padding:15px 0;border-bottom:1px solid #ffffff30;font-size:13px}
+nav strong{font:600 17px Georgia,serif;letter-spacing:.05em;color:#f9e5bb}
+nav a{color:#fcf8ef;text-decoration:none;padding:6px 0}
+nav a:hover{text-decoration:underline}
+.hero{position:relative;padding:34px 0 35px}
+h1,h2,h3,p{margin:0}
+h1{font:700 clamp(26px,3vw,38px)/1.42 var(--serif);letter-spacing:.05em}
+.hero p{margin-top:9px;color:#d6e9e1;font-size:14px}
+.art{position:absolute;right:1%;top:1%;height:98%;width:245px}
+main{padding:22px 0 38px}
+.card,article{background:white;border:1px solid var(--line);border-radius:14px;padding:22px;box-shadow:0 3px 8px #122d2705;min-width:0}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+h2{font-size:20px;letter-spacing:.025em;line-height:1.5}
+h3{font-size:16px}
+.step{color:var(--green);font:italic 25px Georgia,serif;display:flex;align-items:center;gap:10px}
+.step:after{content:"";width:1px;height:21px;transform:rotate(18deg);background:#bd995c}
+.title{margin-bottom:18px}
+small,.hint,.muted{color:var(--muted);font-size:13px;line-height:1.65}
+label,.lbl{font-size:14px;font-weight:600}
+label{display:block;min-width:0}
+input,select,textarea,button{font:inherit;color:inherit}
+input:not([type=checkbox]),textarea,select{border:1px solid #bdccc5;border-radius:7px;background:#fcfdfa;padding:9px 10px;display:block;font-size:16px;width:100%;font-weight:400;min-width:0;line-height:1.4;margin-top:5px}
+input:not([type=checkbox]),select{min-height:43px}
+textarea{resize:vertical}
+input::placeholder,textarea::placeholder{color:#71837c;font-size:14px}
+input[type=number]{appearance:textfield;-moz-appearance:textfield}
+input::-webkit-inner-spin-button{appearance:none}
+:focus-visible{outline:3px solid #b98335;outline-offset:2px}
+button,summary,select{cursor:pointer}
+button{border:1px solid var(--line);border-radius:8px;background:white;padding:8px 12px;line-height:1.5;font-size:14px;font-weight:600}
+button:disabled{opacity:.62;cursor:wait}
+button:hover:not(:disabled),.picker label:hover{border-color:var(--green);color:var(--green);background:var(--mint)}
+button.primary{background:var(--green);color:white;font-size:17px;padding:12px 24px;border-color:var(--green);letter-spacing:.04em}
+button.primary:hover:not(:disabled){background:var(--deep);color:white}
+button.link{padding:4px;color:var(--green);border-color:transparent;background:none;font-size:13px}
+.pair,.trio{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.trio{grid-template-columns:repeat(3,minmax(0,1fr))}
+.mt{margin-top:16px}
+.gap{margin-top:8px}
+.pad{padding-block:12px}
+.split{border-top:1px solid var(--line);padding-top:15px;margin-top:16px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 7px;border-bottom:1px solid #e4ebe7;text-align:left;vertical-align:middle}
+th{font-size:13px;font-weight:600;color:var(--muted)}
+thead th{background:#f4f7f4}
+.stats{table-layout:fixed;margin:8px 0}
+.stats td,.stats th{text-align:center;padding:3px}
+.stats th{background:none;border:0;line-height:1.35;font-size:12px}
+.stats td{border:none}
+.stats th:first-child{width:11%}
+.stats td:last-child,.stats th:last-child{width:19%;text-align:right}
+.stats td:last-child{color:var(--green);font-size:14px;font-weight:bold}
+.stats input[type=number]{text-align:right;padding:6px 5px;margin:0;font-size:16px}
+.stats th[scope=row]{font-size:14px;color:var(--ink);white-space:nowrap}
+details{min-width:0}
+summary{color:var(--green);font-size:14px;font-weight:600;padding:8px 0}
+details[open]>summary{margin-bottom:7px}
+.pill{display:inline-block;font-size:12px;font-weight:600;color:var(--green);background:var(--mint);border-radius:5px;padding:3px 8px}
+.card .hint{margin-top:6px}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.choice button{text-align:left;display:flex;align-items:center;gap:9px;font-size:14px;padding:11px}
+.choice button:before{content:"";display:block;width:12px;height:12px;border:1px solid #afbeb7;border-radius:50%;flex:none}
+.choice button[aria-pressed=true]{color:var(--green);background:var(--mint);border-color:var(--green)}
+.choice button[aria-pressed=true]:before{background:var(--green);box-shadow:inset 0 0 0 3px white;border-color:var(--green)}
+#explain{min-height:50px}
+.picker,.chips{display:flex;gap:6px;flex-wrap:wrap}
+.picker label,.chips button{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:7px;font-size:13px;padding:7px 9px;cursor:pointer}
+input[type=checkbox]{margin:0;accent-color:var(--green);height:16px;width:16px}
+.picker label:has(:checked){background:var(--mint);color:var(--green);border-color:#8ab9a8}
+.note,.warning{background:#f2f7f4;border-radius:8px;padding:12px 14px;font-size:13px;color:#335a50}
+.warning{background:var(--cream);color:#83461c}
+.warn{color:var(--warn);font-weight:600}
+#catalogList{max-height:240px;overflow-y:auto;margin-top:9px}
+#catalogList button{width:100%;text-align:left;padding:7px;border-radius:0;border:0;border-bottom:1px solid var(--line)}
+#catalogList button span{float:right;font-size:12px}
+#catalogList button[aria-pressed=true]{background:var(--mint)}
+#catalogList button:disabled{cursor:default}
+.runbox{margin-top:18px}
+.runline{justify-content:flex-end;margin-top:15px;gap:10px}
+.runline .hint{margin-right:auto}
+progress{width:100%;accent-color:var(--green);height:9px;display:block;margin-top:8px}
+#result{scroll-margin:20px}
+#result:not(:empty){margin-top:26px}
+.overview{background:var(--deep);color:#fff;padding:22px;border-radius:14px}
+.overview .hint{color:#cde2dc}
+.overview .pill{color:#fff0cd;background:#ffffff16;border:1px solid #ffffff42}
+.overview summary{color:var(--gold)}
+.overview td,.overview th{background:transparent;border-color:#ffffff30;color:white}
+article{margin-top:14px}
+article.best{border-top:4px solid #bd9049}
+.win{color:#096951}
+.lose{color:#a54933}
+.even{color:#596d81}
+.unknown{color:#82632a}
+.outcomes{display:flex;gap:15px;font-size:14px;font-weight:600;flex-wrap:wrap;align-items:baseline}
+.outcomes strong{font:600 30px Georgia,serif}
+.track{display:flex;overflow:hidden;height:7px;border-radius:9px;margin-top:8px}
+.track i:nth-child(1){background:#268670}.track i:nth-child(2){background:#9bb0c1}.track i:nth-child(3){background:#c66a50}.track i:nth-child(4){background:#dcb770}
+.slots{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:16px 0}
+.slot{display:flex;flex-direction:column;gap:6px;min-height:120px;border:1px solid #cfded6;background:linear-gradient(#fff,#f4f8f5);border-radius:9px;padding:10px}
+.slot b{font:600 17px Georgia,serif;color:var(--green)}
+.slot strong{font-size:15px;line-height:1.4}
+.slot small{margin-top:auto}
+.slot.vacant{background:#fafbf9;border:1px dashed #d4dfd9;color:var(--muted)}
+.log p{font-size:13px;padding:4px 9px;border-left:2px solid #d5e5df}
+.log p.turn{background:var(--mint);font-weight:600;margin-top:10px}
+.log p.result,.log p.unknown{font-weight:bold;background:var(--cream)}
+.log p.caveat{font-size:12px;color:var(--muted)}
+.log p.block{color:var(--warn)}
+.scroll{overflow-x:auto}
+.scroll th:not(:first-child),.scroll td:not(:first-child){text-align:right}
+.exinfo{font-size:14px}
+.more>details,.entry{border-bottom:1px solid var(--line);padding:6px 0}
+.foot{margin-top:22px;text-align:center}
+summary small{font-weight:400}
+@media(max-width:920px){.cols{grid-template-columns:1fr}.art{width:180px;right:0}.hero p{max-width:65%}.slots{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:670px){
+ main,.wrap{width:94%}.card,article,.overview{padding:15px;border-radius:11px}main{padding-top:12px}.cols{gap:12px}
+ nav{font-size:12px;padding:11px 0}nav strong{font-size:15px}nav .row{gap:11px}.hero{padding:21px 0}.hero p{max-width:100%;font-size:13px;margin-top:8px}
+ h1{font-size:clamp(23px,6.6vw,30px);letter-spacing:.04em}h1 span{display:block}.art{width:30%;height:70%;right:1%;top:4%}
+ h2{font-size:18px}.title{margin-bottom:12px;gap:10px}.step{font-size:22px}
+ .pair,.trio{gap:9px}.trio{grid-template-columns:1fr 1fr}.trio>label:first-child{grid-column:1/-1}
+ .choice button{font-size:13px;padding:10px 7px;gap:6px}
+ .stats{margin-left:-3px;width:calc(100% + 6px)}.stats th,.stats td{padding:2px}.stats input[type=number]{padding:6px 2px;min-height:42px}.stats td:last-child{font-size:13px}
+ .stats th[scope=row]{font-size:13px}.slots{gap:5px}.slot{padding:7px;min-height:106px;gap:4px}.slot strong{font-size:13px}.slot small{font-size:11px}
+ .runline{flex-wrap:wrap}.runline .hint{flex-basis:100%}.runline button.primary{flex:1;padding:12px 8px}
+ .outcomes{gap:10px;font-size:13px}.outcomes strong{font-size:26px}.bar{flex-wrap:wrap;gap:6px}td,th{font-size:13px;padding:6px 4px}
+}
+@media(max-width:365px){.stats input[type=number]{font-size:14px}.row{gap:6px}.slot{padding:5px}.pair{gap:6px}.choice button{font-size:12px}h1{font-size:21px}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<nav><strong>Another × Alice</strong><div class="row"><a href="https://anazashiroko-ai.github.io/another-alice-devil-index/dist/" target="_blank" rel="noopener">デビル図鑑 ↗</a><a href="https://anazashiroko-ai.github.io/another-alice-devil-index/battle-engine/" target="_blank" rel="noopener">仮想戦闘 ↗</a></div></nav>
+<div class="hero"><h1>デビルテーブル<span>自動提案エンジン</span></h1><p>手持ちのデビルを6枠に配置し、先攻・後攻を変えて勝ち筋を比べます。</p>
+<svg class="art" viewBox="0 0 270 160" aria-hidden="true" fill="none">
+<defs><g id="paper"><rect width="82" height="115" rx="7" fill="#174c46" stroke="#ddc38b" stroke-width="1.4"/><rect x="5" y="5" width="72" height="105" rx="4" stroke="#ddc38b" opacity=".65"/><path d="M41 18L67 57 41 97 15 57Z" stroke="#ddc38b" opacity=".65"/><circle cx="41" cy="57" r="19" stroke="#ddc38b"/><path d="M41 34Q40 55 24 57Q40 60 41 80Q42 60 58 57Q42 55 41 34Z" fill="#f2ce86"/><path d="M13 10l3 5-3 5-3-5Z M69 95l3 5-3 5-3-5Z" fill="#efda9c"/></g><path id="spark" d="M0-10Q1 0 8 0Q1 1 0 10Q-1 1-8 0Q-1 0 0-10" fill="#f4d697"/></defs>
+<ellipse cx="136" cy="82" rx="130" ry="46" transform="rotate(-15 136 82)" stroke="#d0b87d" opacity=".45"/>
+<use href="#paper" transform="translate(49 43) rotate(-21 41 57)"/><use href="#paper" transform="translate(135 40) rotate(21 41 57)"/><use href="#paper" transform="translate(92 11)"/><use href="#spark" x="30" y="50"/><use href="#spark" x="228" y="26"/><use href="#spark" x="239" y="113"/></svg>
+</div></div></header>
+<main>
+<form id="form" novalidate>
+<div class="cols">
+<section class="card">
+<div class="title"><span class="step">01</span><h2>自分の条件</h2></div>
+<div class="pair"><label>アナザー名 <small>任意</small><input id="myName" maxlength="48"></label><label>上限DP<input id="dp" inputmode="numeric" type="number" min="0" required></label></div>
+<div id="stats" class="gap"></div>
+<details class="gap"><summary>アシスト合計・人数と追加条件</summary><div id="selfExtra"></div></details>
+<div class="split"><div class="between"><label for="owned">所持デビル</label><span id="ownedCount" class="pill">0体</span></div>
+<textarea id="owned" rows="3" spellcheck="false" required></textarea>
+<p class="hint">半角カナ・図鑑IDに対応。/ 、カンマ、読点、改行で区切れます。</p><div id="inventory" aria-live="polite"></div>
+<details id="picker" class="gap"><summary>図鑑から手持ちに追加・解除</summary>
+<label>名前・属性・能力で検索<input type="search" id="lookup" placeholder="名前の一部でも検索できます"></label>
+<div id="catalogList"></div></details></div>
+</section>
+<section class="card"><div class="title"><span class="step">02</span><h2>対戦相手</h2></div>
+<div class="choice" id="mode" role="group" aria-label="対戦範囲">
+<button type="button" data-mode="wide" aria-pressed="true">幅広く対策</button>
+<button type="button" data-mode="style" aria-pressed="false">ステータス型</button>
+<button type="button" data-mode="tables" aria-pressed="false">指定テーブル</button>
+<button type="button" data-mode="person" aria-pressed="false">特定のアナザー</button></div>
+<p class="hint gap" id="explain"></p>
+<div class="mt" id="typesBox" hidden><p class="lbl">相手の型 <small>複数選択可</small></p><div id="types" class="picker gap"></div></div>
+<div id="tableBox" class="mt" hidden>
+<label id="oppNameBox">相手のアナザー名 <small>任意</small><input id="oppName" maxlength="48"></label>
+<label class="gap">相手のテーブル <small id="deckHelp"></small><textarea id="opponents" spellcheck="false" rows="3"></textarea></label>
+<p class="hint">左から1〜6T。/ で区切り、1行に1案、最大12案。空きは「-」、不明は「?」。末尾の省略枠は空きです。</p>
+<div id="exactBox" class="picker gap"><label><input id="exact" type="checkbox">相手のステータスを数値で指定</label></div></div>
+<div id="exactStats" class="mt" hidden><h3>相手のステータス</h3><div id="enemyStats"></div>
+<details><summary>相手のアシスト合計・人数と追加条件</summary><div id="oppExtra"></div></details></div>
+<div id="synthetic">
+<div class="pair gap"><label>開始値の合計 <small>任意</small><input id="budget" type="number" min="1" placeholder="自分と同じ" inputmode="numeric"></label>
+<label>装備の割合（%）<input id="equipPct" min="0" max="99" type="number" inputmode="numeric" placeholder="0 または 30"></label></div>
+<details class="gap"><summary>仮想敵のアシスト・型別の配分</summary><div class="pair"><label>アシスト合計<input type="number" id="simAssist" min="0" placeholder="0" inputmode="numeric"></label><label>アシスト人数<input type="number" id="simCount" min="0" inputmode="numeric"></label></div>
+<div id="ratios" class="gap"></div><p class="hint">仮定した配分です。素値・装備・アシストを同じ比率で配分し、端数を調整します。装備割合が空欄なら代表例ごとに0%か30%、指定テーブルでは0%です。</p></details></div>
+<div class="pair mt"><label>相手の上限DP <small>任意</small><input id="enemyDP" type="number" min="0" inputmode="numeric" placeholder="制限なし"></label><label>仕掛けた側<select id="initiator"><option value="">不明</option><option value="player">自分</option><option value="enemy">相手</option></select></label></div>
+<div class="note mt" id="scope"></div>
+</section>
+</div>
+<section class="card runbox">
+<div class="title"><span class="step">03</span><h2>比較の設定</h2></div>
+<div class="trio">
+<label>優先する結果<select id="goal"><option value="wins">勝ちを増やす</option><option value="safety">負けを減らす</option><option value="worst">苦手な相手に備える</option></select></label>
+<label>各ターンの先攻<select id="orders"><option value="8">代表8通り</option><option value="4">代表4通り</option><option value="64">全64通り</option><option value="fixed">自分で指定</option></select></label>
+<label>探索の広さ<select id="effort"><option value="quick">軽量</option><option value="standard" selected>標準</option><option value="deep">重点探索</option><option value="all">全探索のみ</option></select></label></div>
+<label id="fixedBox" class="mt" hidden>先攻順を1〜6Tの「自」「敵」で指定<input id="fixed" placeholder="自敵自敵自敵" maxlength="20"></label>
+<div class="hint gap" id="goalHint"></div>
+<details class="gap"><summary>確率分岐・ルール・探索範囲について</summary>
+<div class="pair"><label>乱数の比較<select id="samples"><option value="4">4系列</option><option value="8">8系列</option><option value="20">20系列（精細）</option></select></label>
+<label>戦闘開始時刻（時）<input id="startHour" type="number" inputmode="numeric" min="0" max="23"></label></div>
+<p class="hint">各対面を同じ重みで比較します。先攻の代表4通りは両側の連続先攻と交互先攻、8通りはさらに途中で切り替わる4系列を加えます。実際の先攻は能力で変わります。ラプラスが候補にある場合は参照先を1〜3Tに変えて比較します。双方のラプラスは同一の参照先です。</p>
+<p class="hint">最初の乱数を均等に区切った固定系列で試します。20系列なら最初の抽選を5%刻みで比較できます。2回目以降の抽選や低確率の分岐をすべて網羅する保証はありません。</p>
+<p class="hint">6枠・手持ち・同名重複・負DPを含む合計・最短配置ターン・属性禁止・同時セット禁止を確認します。DP未記載や未実装の札は使いません。発動条件、隠し能力、通常攻撃式に未確認の部分があります。</p>
+<p class="hint">候補が少なければ空き枠を含む全配置を検証します。多い場合は定石・単体・組み合わせを予備比較し、早い敗戦までに置ける札の変更を優先して再探索します。「全探索のみ」は6万配置または150万組（配置×対面×先攻×参照先）を超えると停止します。乱数分岐の完全列挙は行いません。</p></details>
+<div class="runline"><div class="hint">入力と対戦計算はこの端末内で完結します。</div><button type="reset" class="link" id="reset">入力をクリア</button><button type="submit" class="primary" id="run">テーブルを提案　→</button><button id="stop" type="button" hidden>中止</button></div>
+<div id="progress" hidden><progress max="100" value="0" id="meter"></progress></div>
+<p id="status" role="status" aria-live="polite"></p></section>
+</form>
+<div id="result"></div>
+<footer class="hint foot">四月島・仮想戦闘 004.8　／　非公式の研究用ツール　<span id="version"></span></footer>
+</main>
+<!-- INLINE -->
+</body></html>

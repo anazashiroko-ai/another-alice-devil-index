@@ -82,7 +82,10 @@ for(const d of Object.values(D)){const meta=META_LOOKUP.get(String(d.name).norma
 for(const x of Object.values(D))if(x.model&&!x.tier)x.tier='legacy-preview';
 const KIJI3=['moloch','beleth','furcas','tsuma_naberius','lucifer','lady_almiraj'];
 const integral=n=>Math.trunc(n); // 実戦で確認した増減に限って適用する
-const fstr=n=>Number(n).toLocaleString('ja-JP',{maximumFractionDigits:2});
+// 評価器が同じエンジンで多数の試合を行うので、規則の索引と数値書式を共有する。
+const SOURCE_RULE_MAP=new Map(SOURCE_RULES.map(r=>[r.key,r]));
+const formatter=typeof Intl!=='undefined'&&Intl.NumberFormat?new Intl.NumberFormat('ja-JP',{maximumFractionDigits:2}):null;
+const fstr=n=>formatter?formatter.format(Number(n)):Number(n).toLocaleString('ja-JP',{maximumFractionDigits:2});
 const blank=()=>({attack:0,defense:0,hp:0,magic:0});
 function stats(src){const s=blank();for(const k of STAT){s[k]=Number(src?.[k]??0);if(!Number.isFinite(s[k]))throw Error(`${LABEL[k]}は有限の数値にすること`);}return s;}
 function fighter(src,id){const base=stats(src.base),assist=stats(src.assist),equipment=stats(src.equipment),initial=blank();
@@ -165,7 +168,7 @@ function round(b){
   :`【${D[key]?.name||key}】は数値能力が未実装。勝敗を捏造しないため、ここで停止`;
  b.error=msg;b.outcome='undetermined';b.complete=true;emit('unknown',msg);
 }
- const SOURCE_RULE_MAP=new Map(SOURCE_RULES.map(r=>[r.key,r]));
+
   function markUnknown(reason){b.error=reason;b.outcome='undetermined';b.complete=true;emit('unknown',reason);}
   const ext=c.external||{};
   function externalNumber(side,key){const value=ext[side]?.[key];if(value===null||value===undefined||value===''||!Number.isFinite(Number(value))){markUnknown('外部入力が必要：'+side+'.'+key);return 0;}return Number(value);}
@@ -881,8 +884,20 @@ function round(b){
    fire(s,x.key,{source:`${D[x.sourceKey].name}からの予約`,sourceSlot:x.sourceSlot,stage:p,depth:x.depth});
   }
  }
- if(b.deathCurses)for(const curse of b.deathCurses)if(curse.due===t){b.fighters[curse.target].current.hp=0;emit('effect','死の宣告が発動');outcome();}
  emit('turn',`第${t}ターン（${b.fighters[first].name}先攻）`);
+ if(b.deathCurses){
+  const due=b.deathCurses.filter(x=>x.due===t);
+  b.deathCurses=b.deathCurses.filter(x=>x.due!==t);
+  if(new Set(due.map(x=>x.source)).size>1){
+   if(!['player','enemy'].includes(ext.initiator))markUnknown('同時サタン：仕掛けた側を指定してください');
+   else due.sort((x,y)=>Number(y.source===ext.initiator)-Number(x.source===ext.initiator));
+  }
+  for(const curse of due){
+   if(b.complete)break;
+   const victim=b.fighters[curse.target];
+   victim.current.hp=0;emit('effect',`サタン：${victim.name}に死の宣告が発動`);outcome();
+  }
+ }
  noteInitiative();
  if(t<=b.magicUntil)emit('effect',`魔力戦継続中（${t}T）／両者に適用。通常ダメージ式の流用は仮式`);
  for(const s of order){phase(s,'start');if(hellRewoundInThisRound||b.complete||endTurn)break;}

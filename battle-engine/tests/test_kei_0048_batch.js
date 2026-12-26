@@ -763,4 +763,27 @@ check('満面の笑みを讃えるミノタウロス：攻守2倍、魔力不変
  assert.equal(x.magic,1000);assert(x.hp<100000);
 });
 
+check('サタンは1〜3Tに置くと3ターン後の開始時に決着し、4Tからは6T以内に結実しない',()=>{
+ for(let t=1;t<=4;t++){
+  const deck=blank(),foe=blank();deck[t-1]='catalog_200';
+  if(t<=3)foe[t+2]='marbas';
+  const b=E.playAll(E.createBattle(config(deck,foe)));
+  assert.equal(b.turn,Math.min(t+3,6));
+  assert.equal(b.outcome,t<=3?'winner:player':'draw');
+  const end=b.turns.at(-1);
+  assert.equal(end.events[0].type,'turn');
+  assert.equal(end.fired.enemy.length,0);
+ }
+});
+check('両者が同時にサタンを発動すると仕掛けた側を優先し、不明なら判定を保留',()=>{
+ const deck=blank();deck[0]='catalog_200';
+ for(const initiator of ['player','enemy',undefined]){
+  const b=E.playAll(E.createBattle(config(deck,deck,{external:{initiator}})));
+  assert.equal(b.turn,4);
+  assert.equal(b.outcome,initiator?'winner:'+initiator:'undetermined');
+  assert.equal(b.events.filter(e=>e.type==='result').length,initiator?1:0);
+  if(!initiator)assert.match(b.error,/仕掛けた側/);
+ }
+});
+
 console.log('004.8 suite:',tests,'defined assertions passed (other versions have separate suites)');
