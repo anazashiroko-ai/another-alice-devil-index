@@ -49,6 +49,35 @@ test('半角カナ、丸印、全角スラッシュ、重複、図鑑ID、名称
  assert.throws(()=>plan({owned:'383'}),/DP未記載/);
  assert.deepEqual(deck('－/ﾊﾟｲﾓﾝ//ﾌﾚｲﾔ／?'),[0,40,0,287,-1,0]);
 });
+test('所持一覧の技名に含まれる読点・カンマ・空白を分割せず、通常版と別衣装を区別',()=>{
+ const text=[
+  '--------------------------------------',
+  'ガミジン:瞬間、訪れる破滅(2)[闇] ',
+  '死:Dum spiro, spero.(2)[闇] ',
+  'グシオン:麗しき灰燼の突風(4)[風]',
+  '王の風・グシオン:清艶なる花弁の道(4)[風]',
+  'ｱﾙﾐﾗｰｼﾞ：何も映さない鏡（－２）［土］',
+  'レディ・アルミラージ:彼女だけが映る鏡(-3)[土]',
+  'ﾌﾚｲﾔ／#2'
+ ].join('\r\n\r\n');
+ const x=P.owned(text);
+ assert.equal(x.records,6);assert.equal(x.duplicate,1);assert.deepEqual(x.missing,[]);
+ assert.deepEqual(x.ids,[2,7,81,282,287,329,372]);
+ assert.deepEqual(P.owned(x.names.join('/')).ids,x.ids);
+ assert.deepEqual(plan({owned:text}).inventory.ids,x.ids);
+});
+test('一覧のDPや属性で図鑑を上書きせず、未登録名・モデルなし・DP不明を保持',()=>{
+ const x=P.owned('ウァサゴ:技名(99)[闇] /ヨハン:失われた心臓(1)[光]\n未登録:技、技(2)[光]\n383');
+ assert.deepEqual(x.ids,[1]);assert.equal(P.cost(x.ids),1);assert.equal(P.byId.get(1).attr,'土');
+ assert.deepEqual(x.missing,['未登録']);assert.equal(x.excluded.length,2);
+ const y=P.owned(x.names.join('/'));assert.deepEqual(y.excluded,x.excluded);assert.deepEqual(y.missing,x.missing);
+});
+test('長い所持一覧から抽出した結果は図鑑IDで指定した場合と一致する',()=>{
+ const pasted=P.rows.map(r=>r.name.replace(/^[○◎]/,'')+':技、A / B, C('+ (r.cost??1) +')['+r.attr+'] ').join('\n\n');
+ const x=P.owned(pasted),y=P.owned(P.rows.map(r=>r.id).join('/'));
+ assert.equal(x.records,P.rows.length);assert.deepEqual(x.missing,[]);assert.equal(x.duplicate,0);
+ assert.deepEqual(x.ids,y.ids);assert.deepEqual(x.excluded,y.excluded);assert.deepEqual(x.names,y.names);
+});
 test('素値と補正を双方で保存し、能力用アシストの未指定・0・上書きを区別',()=>{
  const p=plan({player:{...raw.player,assist:{attack:0,hp:100},equipment:{attack:20,hp:-10}},
   enemy:{...raw.enemy,assist:{attack:11,defense:0,hp:5,magic:0},equipment:{defense:3},extra:{assistCount:5}}});

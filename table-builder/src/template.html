@@ -164,8 +164,10 @@ summary small{font-weight:400}
 <div id="stats" class="gap"></div>
 <details class="gap"><summary>アシスト合計・人数と追加条件</summary><div id="selfExtra"></div></details>
 <div class="split"><div class="between"><label for="owned">所持デビル</label><span id="ownedCount" class="pill">0体</span></div>
-<textarea id="owned" rows="3" spellcheck="false" required></textarea>
-<p class="hint">半角カナ・図鑑IDに対応。/ 、カンマ、読点、改行で区切れます。</p><div id="inventory" aria-live="polite"></div>
+<textarea id="owned" rows="5" spellcheck="false" required aria-describedby="ownedHelp" placeholder="ゲーム内の所持一覧をそのまま貼り付け"></textarea>
+<p class="hint" id="ownedHelp">「名前：技名(DP)[属性]」の一覧から名前を自動抽出します。名前だけの入力、半角カナ、図鑑IDにも対応。区切りは /・カンマ・読点・改行です。</p>
+<div id="inventory" aria-live="polite"></div>
+<button type="button" class="gap" id="namesOnly" hidden>名前だけに整形</button>
 <details id="picker" class="gap"><summary>図鑑から手持ちに追加・解除</summary>
 <label>名前・属性・能力で検索<input type="search" id="lookup" placeholder="名前の一部でも検索できます"></label>
 <div id="catalogList"></div></details></div>

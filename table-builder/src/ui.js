@@ -104,7 +104,9 @@
  for(const id of ['exact','orders','goal','types'])$(id).addEventListener('change',updateMode);
  function showInventory(){
   const x=P.owned(value('owned')),info=$('inventory');info.replaceChildren();
-  $('ownedCount').textContent='使用可 '+x.ids.length+'体';
+  $('ownedCount').textContent='照合 '+(x.ids.length+x.excluded.length)+'体 ／ 使用可 '+x.ids.length+'体';
+  $('namesOnly').hidden=!x.records||!!x.missing.length||!x.names.length;
+  if(x.records)el(info,'p','一覧から'+x.records+'件を抽出しました。DPと属性は図鑑の値を使います。','hint');
   if(x.missing.length)el(info,'p','未照合　'+x.missing.join('、'),'hint warn');
   if(x.duplicate)el(info,'p','重複した'+x.duplicate+'件をまとめました。','hint');
   if(x.excluded.length)el(info,'p','探索対象外　'+x.excluded.join('、'),'hint warn');
@@ -117,8 +119,8 @@
    if(q&&!P.normal([r.id,r.name,r.attr+'属性',r.ability,...r.tags].join(' ')).includes(q))continue;
    const chosen=pool.has(r.id);
    const b=button(list,(chosen?'✓ ':'＋ ')+r.name,()=>{
-    const arr=value('owned').normalize('NFKC').split(/[/、,\n]/).map(s=>s.trim()).filter(Boolean);
-    if(chosen)$('owned').value=arr.filter(s=>!P.owned(s).ids.includes(r.id)).join('/');
+    const arr=P.owned(value('owned')).names;
+    if(chosen)$('owned').value=arr.filter(s=>s!==r.name).join('/');
     else $('owned').value=[...arr,r.name].join('/');
     const pos=list.scrollTop;showInventory();invalidate();list.scrollTop=pos;
    });
@@ -130,6 +132,10 @@
  $('lookup').oninput=showCatalog;
  $('picker').ontoggle=()=>{if($('picker').open)showCatalog()};
  $('owned').oninput=showInventory;
+ $('namesOnly').onclick=()=>{
+  $('owned').value=P.owned(value('owned')).names.join('/');
+  showInventory();$('owned').scrollTop=0;
+ };
  $('form').oninput=e=>{if(e.target.id!=='lookup')invalidate()};
  $('form').onchange=e=>{if(e.target.id!=='lookup')invalidate()};
  function fighter(prefix){

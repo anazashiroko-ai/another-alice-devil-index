@@ -29,15 +29,22 @@ function createPlanner(E, catalog, registry){
  const split=s=>s.normalize('NFKC').split(/[/、,\n]/).map(x=>x.trim());
  const find=s=>/^#?\d+$/.test(s)?byId.get(Number(s.replace('#',''))):byName.get(normal(s));
  function owned(text){
-  const ids=[],excluded=[],missing=[],seen=new Set();let duplicate=0;
-  for(const s of split(text).filter(Boolean)){
+  const ids=[],excluded=[],missing=[],names=[],seen=new Set();let duplicate=0,records=0;
+  // Strip the entire skill before splitting names. A skill can contain 、 , and /.
+  // Pasted DP and attributes identify the row format only. Use the catalog for battle rules.
+  const input=text.normalize('NFKC').replace(/\r\n?|\u2028|\u2029/g,'\n')
+   .replace(/^[ \t]*-{3,}[ \t]*$/gm,'')
+   .replace(/:[^:\n]*?\([ \t]*[+−-]?\d+[ \t]*(?:DP)?[ \t]*\)[ \t]*\[[ \t]*[土火水風光闇][ \t]*\]/gi,()=>{
+    records++;return '\n';
+   });
+  for(const s of split(input).filter(Boolean)){
    const r=find(s);
-   if(!r){missing.push(s);continue}
+   if(!r){missing.push(s);names.push(s);continue}
    if(seen.has(r.id)){duplicate++;continue}
-   seen.add(r.id);
+   seen.add(r.id);names.push(r.name);
    if(r.reason)excluded.push(r.name+'（'+r.reason+'）');else ids.push(r.id);
   }
-  return {ids:ids.sort((a,b)=>a-b),excluded,missing,duplicate};
+  return {ids:ids.sort((a,b)=>a-b),excluded,missing,duplicate,names,records};
  }
  const cost=d=>sum(d.filter(Boolean).map(x=>byId.get(x).cost));
  // The catalog describes a severe penalty, not an illegal slot. An observed enemy can still use it.
