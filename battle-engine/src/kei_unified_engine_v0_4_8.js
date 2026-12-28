@@ -227,25 +227,27 @@ function round(b){
   function harm(p,amount,desc){p.current.hp-=amount;emit('effect',`${desc}：${fstr(amount)}、残り体力${fstr(p.current.hp)}`);outcome();}
   if(SOURCE_RULE_MAP.has(key)){
    const rule=SOURCE_RULE_MAP.get(key), actors={self:actor,enemy:target},activePhase=stage||dev.phase;
-   // Freeze all referenced values per operation. Fixed-base references never mutate.
-   const get=value=>{
-    if(/^const\.-?\d+(?:\.\d+)?$/.test(value))return Number(value.slice(6));
-    const [who,stat,extra]=value.split('.');const f=actors[who];
-    if(!f)throw Error('source rule: unknown target '+value);
-    if(stat==='initial')return f.initial[extra];
-    if(stat==='base')return f.base[extra];
-    if(stat==='equipment')return f.activeEquipment[extra];
-    if(stat==='sum')return STAT.reduce((a,k)=>a+f.current[k],0);
-    if(stat==='max')return Math.max(...STAT.map(k=>f.current[k]));
-    if(stat==='min')return Math.min(...STAT.map(k=>f.current[k]));
-    if(stat==='attack'||stat==='defense'||stat==='hp'||stat==='magic')return f.current[stat];
-    throw Error('source rule: unknown ref '+value);
-   };
    function who(n){return n==='self'?actor:target;}
+   // 修飾なしの最大・最小だけは、この発動段階の途中で値が変わっても固定する。
    const beforeRule={self:{...actor.current},enemy:{...target.current}};
    function originalGet(value){
-    if(/\.(min|max)$/.test(value)){const [w,stat]=value.split('.');return stat==='min'?Math.min(...STAT.map(k=>beforeRule[w][k])):Math.max(...STAT.map(k=>beforeRule[w][k]));}
-    return get(value);
+    if(/^const\.-?\d+(?:\.\d+)?$/.test(value))return Number(value.slice(6));
+    const parts=value.split('.'),[side,group]=parts,stat=parts[parts.length-1];
+    if(side!=='self'&&side!=='enemy')throw Error('source rule: unknown target '+value);
+    const f=actors[side];
+    let source;
+    if(parts.length===2)source=stat==='min'||stat==='max'?beforeRule[side]:f.current;
+    else if(parts.length===3){
+     if(group==='base')source=f.base;
+     if(group==='initial')source=f.initial;
+     if(group==='equipment')source=f.activeEquipment;
+    }
+    if(!source)throw Error('source rule: unknown ref '+value);
+    if(stat==='min')return Math.min(...STAT.map(k=>source[k]));
+    if(stat==='max')return Math.max(...STAT.map(k=>source[k]));
+    if(stat==='sum')return STAT.reduce((a,k)=>a+source[k],0);
+    if(STAT.includes(stat))return source[stat];
+    throw Error('source rule: unknown ref '+value);
    }
 
    function simpleSubops(ops){for(const sub of ops){const side=sub.who==='enemy'?target:actor;
@@ -277,7 +279,10 @@ function round(b){
      case 'addTrunc':f.current[op.stat]+=integral(originalGet(op.ref)*op.scale);break;
      case 'percentLossTrunc':f.current[op.stat]-=integral(f.current[op.stat]*op.fraction);break;
      case 'subtract':f.current[op.stat]-=originalGet(op.ref)*op.scale;break;
-     case 'set':f.current[op.stat]=originalGet(op.ref)*op.scale;break;
+     case 'set':
+       f.current[op.stat]=originalGet(op.ref)*op.scale;
+       if(key==='catalog_268')emit('effect',`${dev.name}の開始時効果：${actor.name}の体力を${fstr(actor.current.hp)}に設定`,{rule:key,phase:activePhase,side:s});
+       break;
      case 'swap':{const [x,p]=op.first.split('.'),[y,q]=op.second.split('.');const v=who(x).current[p];who(x).current[p]=who(y).current[q];who(y).current[q]=v;break;}
      case 'reset':for(const st of op.stats)f.current[st]=f.initial[st];break;
      case 'noAttack':disabled.add(op.who==='enemy'?opp(s):s);break;
@@ -285,8 +290,12 @@ function round(b){
      case 'suppressEnemy':suppressed.add(opp(s));break;
      case 'destroyEnemy':if(t+op.offset<=6)b.tables[opp(s)][t+op.offset-1]=null;break;
      case 'damage':{
-       const damage=originalGet(op.ref)*op.scale;
+       const ref=originalGet(op.ref),damage=ref*op.scale;
        target.current.hp-=damage;
+       if(key==='nymph'||key==='catalog_268'){
+        const basis=key==='nymph'?`${target.name}の素の最低値`:`${actor.name}の攻撃直前、${target.name}の体力`;
+        emit('effect',`${dev.name}：${basis}${fstr(ref)} × ${op.scale} で${fstr(damage)}のダメージ（残り体力${fstr(target.current.hp)}）`,{rule:key,phase:activePhase,side:s,damage});
+       }
        if(key==='catalog_214')emit('effect',`${dev.name}の攻撃後効果：${target.name}に${fstr(damage)}のダメージ（残り体力${fstr(target.current.hp)}）`);
        break;
      }

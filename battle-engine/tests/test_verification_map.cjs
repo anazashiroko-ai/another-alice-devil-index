@@ -38,6 +38,12 @@ for(const row of map.models){
   const all=collect(rule.ops);
   assert.deepEqual(row.operationParameters,rule.ops,'rule args '+row.id);
   assert.equal(row.phase,rule.phase);
+  assert.equal(row.minTurn,rule.minTurn,'earliest turn '+row.id);
+  assert.deepEqual(row.stages,rule.stages??null,'activation phases '+row.id);
+  if(rule.stages){
+   assert.equal(rule.stages[0],rule.phase,'first phase '+row.id);
+   for(const op of rule.ops)assert(rule.stages.includes(op.phase),'missing or invalid operation phase '+row.id);
+  }
   assert.deepEqual(asSorted(row.topLevelOperations),
    asSorted([...new Set(all.filter(x=>x.depth===0).map(x=>x.type))]));
   assert.deepEqual(asSorted(row.nestedOperations),

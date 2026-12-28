@@ -562,7 +562,7 @@ function memoBattle(p,e=[],options={}){
  const pad=a=>Array.from({length:6},(_,i)=>a[i]||null);
  const fighter=(name,hp,magic,equipment)=>({name,base:{attack:1000,defense:5000,hp,magic},equipment});
  const {hp=100000,php=100000,magic=1000,enemyMagic=1000,equip,ownEquip,orders,rounds=12,mode='full'}=options;
- const b=E.createBattle(config(pad(p),pad(e),{mode,orders:orders||Array(6).fill('player'),laplaceTarget:1,
+ const b=E.createBattle(config(pad(p),pad(e),{mode,orders:orders||Array(6).fill('player'),laplaceTarget:options.laplaceTarget??1,
   player:fighter('P',php,magic,ownEquip),enemy:fighter('E',hp,enemyMagic,equip)}));
  for(let i=0;i<rounds&&!b.complete;i++)E.round(b);
  return b;
@@ -681,11 +681,13 @@ check('ヴィネとブラウナの未確認連鎖は従来どおり判定不能�
 });
 check('全複数段札の再発動を通常配置と比較（開始・攻撃前・攻撃後・終了時）',()=>{
  const keys=Object.keys(E.D).filter(k=>E.D[k].phases?.length>1);
- assert(keys.includes(mani));
- for(const k of keys)for(const [caller,turn] of recallRoutes){
-  const p=blank(),e=blank();p[0]=k;p[turn-1]=caller;
-  e[0]=e[turn-1]=brigit; // アロケルの判定に必要な相手属性
-  const b=memoBattle(p,e,{rounds:turn});
+ assert(keys.includes(mani)&&keys.includes('catalog_268'));
+ for(const k of keys)for(const [caller,baseTurn] of recallRoutes){
+  // ラプラスは指定ターン、他の3枚は直前または2T前の札を呼ぶ。
+  const slot=(E.D[k].minimumTurn||1)-1,turn=caller==='laplace'?baseTurn:baseTurn+slot;
+  const p=blank(),e=blank();p[slot]=k;p[turn-1]=caller;
+  e[slot]=e[turn-1]=brigit; // アロケルの判定に必要な相手属性
+  const b=memoBattle(p,e,{rounds:turn,laplaceTarget:slot+1});
   p[turn-1]=k; // モデル内の対照。編成候補には使用しない。
   const direct=memoBattle(p,e,{rounds:turn});
   assert.equal(b.error,null,k+' / '+caller);
@@ -784,6 +786,130 @@ check('両者が同時にサタンを発動すると仕掛けた側を優先し�
   assert.equal(b.events.filter(e=>e.type==='result').length,initiator?1:0);
   if(!initiator)assert.match(b.error,/仕掛けた側/);
  }
+});
+
+// 12/28 独立監査。直接効果、通常攻撃を含む残り体力、勝敗を分けて確認する。
+const nymphBase={attack:2000,defense:11750,hp:8500,magic:2750};
+const nymphFixture={base:nymphBase,equipment:nymphBase};
+const auditFighter=hp=>({base:{attack:1000,defense:5000,hp,magic:1000}});
+check('AA-AUD-001 ニンフ：合計を固定して素攻撃を変更、素を固定して装備守備を変更、アシストのみ変更',()=>{
+ const p=blank();p[0]='nymph';
+ for(const [enemy,damage,hp] of [
+  [nymphFixture,3000,13800],
+  [{base:{...nymphBase,attack:3000},equipment:{...nymphBase,attack:1000}},4125,12675],
+  [{base:nymphBase,equipment:{...nymphBase,defense:0}},3000,13800],
+  [{...nymphFixture,assist:{attack:4000,magic:20000}},3000,13800]
+ ]){
+  const duel={player:auditFighter(100000),enemy};
+  const control=E.round(E.createBattle(config(blank(),blank(),duel)));
+  const t=E.round(E.createBattle(config(p,blank(),duel)));
+  assert.equal(control.fighters.enemy.hp-t.fighters.enemy.hp,damage);
+  assert.equal(t.events.find(e=>e.phase==='start'&&e.rule==='nymph').damage,damage);
+  assert.equal(t.fighters.enemy.hp,hp);
+  assert.equal(t.events.filter(e=>e.type==='attack').length,2);
+ }
+});
+check('AA-AUD-001 ニンフ：攻守体魔のどの項目が最低でも、補正後の順位に左右されない',()=>{
+ const p=blank();p[0]='nymph';
+ for(const stat of ['attack','defense','hp','magic']){
+  const base={attack:5000,defense:5000,hp:5000,magic:5000,[stat]:2000};
+  const enemy={base,equipment:{[stat]:6000}};
+  const b=E.createBattle(config(p,blank(),{player:auditFighter(100000),enemy}));
+  b.blockedAttacks.player.add(1);
+  assert.equal(E.round(b).fighters.enemy.hp,(stat==='hp'?8000:5000)-3000,stat);
+ }
+});
+check('AA-AUD-001 ニンフ：相手側からの発動、現在値の変化、体力0と1の境界',()=>{
+ const e=blank();e[0]='nymph';
+ for(const hp of [3000,3001]){
+  const b=E.createBattle(config(blank(),e,{player:{base:{...nymphBase,hp}},enemy:auditFighter(10000)}));
+  b.fighters.player.current.magic=1;
+  b.blockedAttacks.enemy.add(1); // 通常攻撃で境界をまたがないようにする
+  const t=E.round(b);
+  assert.equal(t.fighters.player.hp,hp-3000);
+  assert.equal(b.outcome,hp===3000?'winner:enemy':null);
+  assert.equal(t.events.some(e=>e.type==='attack'),hp===3001);
+ }
+});
+check('AA-AUD-001 装備無効化後のニンフ、自己の素最低を読むケット・シーと装備参照の対照',()=>{
+ for(const [key,damage] of [['nymph',3000],['catalog_123',1500]]){
+  const p=blank();p[0]='brand_folter';p[1]=key;
+  const b=E.createBattle(config(p,blank(),{player:auditFighter(100000),enemy:nymphFixture}));
+  const t1=E.round(b);
+  assert.equal(b.fighters.enemy.activeEquipment.hp,0);
+  b.blockedAttacks.player.add(2);
+  assert.equal(E.round(b).fighters.enemy.hp,t1.fighters.enemy.hp-damage);
+ }
+ const p=blank();p[0]='sandmannchen';p[1]='catalog_384';
+ const b=E.createBattle(config(p,blank(),{player:nymphFixture,enemy:auditFighter(100000)}));
+ const t=E.round(b);
+ assert.equal(t.fighters.player.hp,17000+2*8500-200);
+ assert.equal(E.round(b).fighters.player.hp,t.fighters.player.hp+2.5*8500);
+});
+check('AA-AUD-001 エウリノームは変更前の最低値を固定、クランプスは発動時の最大値を使用',()=>{
+ const p=blank();p[1]='eurynome';
+ const b=E.createBattle(config(p,blank(),{player:{base:{attack:1000,defense:5000,hp:10000,magic:2000}}}));
+ E.round(b);
+ const {attack,defense,magic}=E.round(b).fighters.player;
+ assert.deepEqual([attack,defense,magic],[3000,3000,3000]);
+ const q=blank();q[0]='catalog_91';
+ const c=E.createBattle(config(q,blank(),{player:auditFighter(100000),enemy:nymphFixture}));
+ c.fighters.enemy.current.magic=25000;
+ assert.equal(E.round(c).fighters.enemy.hp,17000-10000-200);
+});
+check('AA-AUD-001 未対応の集合・能力・余分な階層は誤った数値で試合を続けない',()=>{
+ const op=E.SOURCE_RULES.find(r=>r.key==='nymph').ops[0],ref=op.ref;
+ try{
+  for(const path of ['enemy.unknown.min','enemy.base.unknown','enemy.base.hp.max']){
+   op.ref=path;
+   assert.throws(()=>battle('nymph'),/source rule: unknown ref/);
+  }
+ }finally{op.ref=ref;}
+});
+
+// 100ダメージは発動順を切り分けるための仮定。原作の実測値ではない。
+function grailTurn(first,opponent,{blockAttack=false,recall=false}={}){
+ const p=blank(),e=blank(),orders=Array(6).fill('player'),turn=recall?3:2;
+ p[1]='catalog_268';if(recall)p[2]='vine';
+ e[turn-1]=opponent;orders[turn-1]=first;
+ const observedHits=['player','enemy'].map(attacker=>({attacker,attack:1000,defense:5000,damage:100}));
+ const b=E.createBattle(config(p,e,{player:auditFighter(10000),enemy:auditFighter(10000),orders,damageMode:'observed',observedHits}));
+ if(blockAttack)b.blockedAttacks.player.add(turn);
+ const t1=E.round(b);
+ assert.deepEqual([t1.fighters.player.hp,t1.fighters.enemy.hp],[9900,9900]);
+ if(recall)E.round(b);
+ const t=E.round(b);
+ assert.equal(b.error,null);
+ return t;
+}
+check('AA-AUD-002 聖杯を抱くウェパル：開始時に回復し、自分の攻撃直前に相手の現在体力を読む',()=>{
+ for(const [first,opponent,php,ehp,damage] of [
+  ['enemy','catalog_6',11900,4900,5000],
+  ['player','catalog_6',11900,10000,4950],
+  ['enemy',null,14900,4850,4950]
+ ]){
+  const t=grailTurn(first,opponent);
+  assert.deepEqual([t.fighters.player.hp,t.fighters.enemy.hp],[php,ehp]);
+  const effects=t.events.filter(e=>e.phase&&e.rule==='catalog_268');
+  assert.deepEqual(effects.map(e=>e.phase),['start','before']);
+  assert.equal(effects[1].damage,damage);
+ }
+});
+check('AA-AUD-002 攻撃不能・発動阻止・開始後の枠消滅は未発動の段階だけを止める（暫定）',()=>{
+ const blocked=grailTurn('enemy',null,{blockAttack:true});
+ assert.deepEqual([blocked.fighters.player.hp,blocked.fighters.enemy.hp],[14900,9900]);
+ assert.deepEqual(blocked.fired.player,['catalog_268']);
+ const suppressed=grailTurn('enemy','matthew_hopkins');
+ assert.deepEqual([suppressed.fighters.player.hp,suppressed.fighters.enemy.hp],[9800,9800]);
+ assert.deepEqual(suppressed.fired.player,[]);
+ const removed=grailTurn('player','catalog_77');
+ assert.deepEqual([removed.fighters.player.hp,removed.fighters.enemy.hp],[14900,9900*1.2-100]);
+ assert.deepEqual(removed.fired.player,['catalog_268']);
+});
+check('AA-AUD-002 ヴィネで呼んだ聖杯を抱くウェパルも先攻ブエル回復後に攻撃前効果を1回だけ処理',()=>{
+ const t=grailTurn('enemy','catalog_6',{recall:true});
+ assert.deepEqual([t.fighters.player.hp,t.fighters.enemy.hp],[11900,4900]);
+ assert.deepEqual(t.fired.player,['vine','catalog_268','catalog_268']);
 });
 
 console.log('004.8 suite:',tests,'defined assertions passed (other versions have separate suites)');

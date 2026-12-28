@@ -1,8 +1,10 @@
-# デビルテーブル自動提案エンジン 2.1
+# デビルテーブル自動提案エンジン 2.1.1
 
-2026-12-28　[公開版を開く](https://anazashiroko-ai.github.io/another-alice-devil-index/table-builder/) ・ [デビル図鑑](../dist/) ・ [仮想戦闘 004.8](../battle-engine/)
+2026-12-29　[公開版を開く](https://anazashiroko-ai.github.io/another-alice-devil-index/table-builder/) ・ [デビル図鑑](../dist/) ・ [仮想戦闘 004.8](../battle-engine/)
 
 自分の能力値、上限DP、手持ちに合わせて、最大6枠の初期配置を比較する。対戦計算はブラウザ内で行い、入力をサーバーに送らない。特定のプレイヤーの所持札やステータスは初期値に使わない。
+
+2.1.1 ではニンフの参照値と聖杯を抱くウェパルの発動順を修正した。[修正前後の比較と再現条件](../battle-engine/research/2026-12-29-daily-audit-fixes.md)を参照。旧版で保存した提案は同じ入力で再計算してください。
 
 ## 所持一覧の貼り付け
 

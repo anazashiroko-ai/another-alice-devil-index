@@ -9841,7 +9841,10 @@
       "evidence": null,
       "ruleKind": "declarative",
       "phase": "start",
-      "stages": null,
+      "stages": [
+        "start",
+        "before"
+      ],
       "minTurn": 2,
       "topLevelOperations": [
         "set",
@@ -9854,15 +9857,17 @@
           "who": "self",
           "stat": "hp",
           "ref": "self.initial.hp",
-          "scale": 1.5
+          "scale": 1.5,
+          "phase": "start"
         },
         {
           "op": "damage",
           "ref": "enemy.hp",
-          "scale": 0.5
+          "scale": 0.5,
+          "phase": "before"
         }
       ],
-      "implementationNotes": "自HP初期×1.5まで回復、通常攻撃前に敵HP半分を減算。"
+      "implementationNotes": "開始時に自分の体力を初期値の1.5倍に設定し、自分の攻撃直前に相手の現在体力の50%を減算。攻撃不能時の扱いと端数処理は原作未確認。"
     },
     {
       "id": 269,

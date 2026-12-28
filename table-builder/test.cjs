@@ -170,6 +170,38 @@ test('11月の対照例を再現。相手の初手で配置を遅らせ、魔力
  assert.deepEqual(P.evaluate(magic,deck(fixture)).counts,[0,0,256,0]);
  const best=(await P.search(magic)).picks[0];assert.ok(!best.deck.includes(40));assert.equal(best.counts[0],256);
 });
+test('AA-AUD-001 ニンフの素最低×1.5は3000。先攻64通り×4系列で誤った初手勝利が残らない',async()=>{
+ const base={attack:2000,defense:11750,hp:8500,magic:2750};
+ const p=plan({owned:'ﾆﾝﾌ',dp:4,orders:64,samples:4,decks:'-',
+  player:{base:{attack:1000,defense:5000,hp:1000,magic:1000}},enemy:{base,equipment:base}});
+ const d=deck('152'),r=P.evaluate(p,d);
+ assert.deepEqual(r.counts,[0,0,256,0]);
+ assert.deepEqual(P.evaluate(p,blank()).counts,r.counts);
+ for(let i=0;i<256;i++){
+  const b=P.replay(p,d,i);
+  assert.equal(b.turns[0].fighters.enemy.hp,13800);
+  assert.equal(b.turns.length,2);
+  assert.equal(b.outcome,'winner:enemy');
+ }
+ const results=await P.search(p);
+ assert.equal(results.exhaustive,true);
+ assert.deepEqual(results.picks[0].counts,r.counts);
+});
+test('AA-AUD-002 聖杯を抱くウェパル→フレイヤ：先攻ブエルの回復後に削って3T決着',()=>{
+ const base={attack:1000,defense:5000,hp:10000,magic:1000};
+ const p=plan({owned:'268/287',dp:7,orders:64,samples:4,decks:'-/6',
+  player:{base},enemy:{base:{...base,magic:6000}}});
+ const d=deck('-/268/287'),r=P.evaluate(p,d);
+ assert.deepEqual(r.counts,[128,128,0,0]);
+ assert.deepEqual(P.evaluate(p,deck('-/-/287')).counts,[0,256,0,0]);
+ assert.deepEqual(P.evaluate(p,deck('-/268')).counts,[0,256,0,0]);
+ for(let i=0;i<256;i++){
+  const b=P.replay(p,d,i),t=b.turns[1],enemyFirst=t.first==='enemy';
+  assert.equal(t.fighters.enemy.hp,enemyFirst?4799:10000);
+  assert.equal(b.turns.length,enemyFirst?3:6);
+  assert.equal(b.outcome,enemyFirst?'winner:player':'draw');
+ }
+});
 test('勝ち数、敗戦回避、苦手対面の優先順位と判定不能の扱い',async()=>{
  const x={counts:[12,0,4,0],worst:2},y={counts:[10,5,1,0],worst:4};
  assert.ok(P.compare(x,y,'wins')<0);assert.ok(P.compare(x,y,'safety')>0);assert.ok(P.compare(x,y,'worst')>0);
