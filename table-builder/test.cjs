@@ -303,3 +303,41 @@ test('レベル省略は未指定を返す。欠落・複数人・壊れた加�
   assert.throws(()=>statusImport.parseText(bad));
  }
 });
+
+test('敵アナザー形式の項目と数値が別行でも緑補正は全額装備。アシストは未指定',()=>{
+ const input=['敵アナザー','全アナザー順位：40位','100戦88勝12敗','Lv282','称号',
+  '攻撃力','１２，０００＋２０，０００','守備力','1500+8000','体　力','14900+5400','魔　力','106+320'];
+ const result=statusImport.parseText(input.join('\r\n'));
+ assert.equal(result.enemy,true);
+ assert.equal(result.level,282);
+ assert.equal(statusImport.dpForLevel(result.level),18);
+ const rows=result.rows.map(statusImport.totals);
+ assert.deepEqual(rows,[
+  {base:12000,equipment:20000,assist:'',total:32000},
+  {base:1500,equipment:8000,assist:'',total:9500},
+  {base:14900,equipment:5400,assist:'',total:20300},
+  {base:106,equipment:320,assist:'',total:426}
+ ]);
+ const column=key=>Object.fromEntries(P.stats.map((s,i)=>[s,rows[i][key]]));
+ const enemy={base:column('base'),equipment:column('equipment'),assist:column('assist'),extra:{level:result.level}};
+ const cfg=P.config(plan({enemy}),deck('40'),0);
+ assert.equal(cfg.external.enemy.level,282);
+ assert.equal(cfg.external.enemy.assistTotal,undefined);
+ assert.equal(cfg.external.enemy.assist_attack,undefined);
+ const f=E.createBattle(cfg).fighters.enemy;
+ assert.deepEqual(f.activeEquipment,enemy.equipment);
+ assert.equal(f.initial.attack,32000);
+ enemy.assist.attack=75;
+ const edited=E.createBattle(P.config(plan({enemy}),deck('40'),0)).fighters.enemy;
+ assert.equal(edited.activeEquipment.attack,20000);
+ assert.equal(edited.initial.attack,32075);
+});
+test('敵アナザーの同一行・タブ・空行・補正なしと負補正に対応、不完全な一覧は拒否',()=>{
+ const text='攻撃力\t7000+1200\n守備力 1499\n体　力\n\n4,000 + 800\n魔 力\t500−100';
+ const r=statusImport.parseText(text);
+ assert.equal(r.level,null);
+ assert.deepEqual(r.rows.map(x=>x.equipment),[1200,0,800,-100]);
+ for(const bad of [text+'+5',text+'\n攻撃力\n900',text.replace('1499',''),text.replace('守備力','守備力:')]){
+  assert.throws(()=>statusImport.parseText(bad));
+ }
+});

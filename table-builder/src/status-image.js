@@ -1,4 +1,4 @@
-// Local reader for the game's black status page. Locate the four aligned colons,
+// Local reader for the game's black status page. Locate the stat rows by colons or column gaps,
 // then recognise only digits and signs. No network requests or saved image data.
 const StatusImage=(()=>{
  'use strict';
@@ -104,7 +104,7 @@ const StatusImage=(()=>{
   });
   const fail='数値を読み取れません。黒背景で攻撃力から魔力までの4行が欠けていない画像か、コピペをお使いください。';
   // Attack and defence have three full-width characters, HP and magic two.
-  const start=lines.findIndex((line,i)=>{
+  let start=lines.findIndex((line,i)=>{
    const rows=lines.slice(i,i+4);
    if(rows.length!==4)return false;
    const gap=rows[1].y-line.y;
@@ -114,11 +114,37 @@ const StatusImage=(()=>{
     rows.every((r,j)=>Math.abs(r.h-line.h)<line.h*.3&&Math.abs(r.y-line.y-j*gap)<line.h*.35&&
      r.pos>(j<2?2.7:1.85)&&r.pos<(j<2?3.95:3.45));
   });
-  if(start<0)throw Error(fail);
+  // Opponent rows share a wide gap between the label and number. Requiring
+  // aligned edges and equal line spacing avoids taking the rank and win count.
+  function split(line){
+   const {gs,h}=line;
+   return gs.findIndex((g,i)=>i>0&&g.x-gs[i-1].x-gs[i-1].w>h*1.35);
+  }
+  const enemy=start<0;
+  if(enemy){
+   start=lines.findIndex((line,i)=>{
+    const block=lines.slice(i,i+4);
+    if(block.length!==4)return false;
+    const gap=block[1].y-line.y;
+    if(gap<line.h*1.15||gap>line.h*2.7)return false;
+    let firstX;
+    return block.every((r,j)=>{
+     const cut=split(r);
+     if(cut<1||Math.abs(r.h-line.h)>line.h*.3||Math.abs(r.y-line.y-j*gap)>line.h*.35)return false;
+     const right=r.gs[cut-1],width=(right.x+right.w-r.gs[0].x)/r.h;
+     firstX??=r.gs[cut].x;
+     return width>2.45&&width<3.95&&Math.abs(firstX-r.gs[cut].x)<line.h*.35;
+    });
+   });
+   if(start<0)throw Error(fail);
+  }
   let level=null;
-  for(const l of lines.slice(0,start).reverse()){
-   if(l.pos<1.18||l.pos>4.4)continue;
-   const prefix=l.gs.slice(0,l.colon);
+  const above=enemy?lines.slice(Math.max(0,start-1),start):lines.slice(0,start).reverse();
+  for(const l of above){
+   if(!enemy&&(l.pos<1.18||l.pos>4.4))continue;
+   const cut=enemy?split(l):l.colon;
+   const prefix=cut<0?l.gs:l.gs.slice(0,cut);
+   if(prefix.length<2||prefix.length>5)continue;
    // Match the whole Lv mark even when its two letters touch. Never silently
    // skip a leading digit that has joined the v.
    const markSize=prefix[0].w>l.h*.8?1:2;
@@ -134,7 +160,7 @@ const StatusImage=(()=>{
    if(n>=1&&n<=300){level=n;break}
   }
   const rows=lines.slice(start,start+4).map(l=>{
-   const gs=l.gs.slice(l.colon+1);
+   const gs=l.gs.slice(enemy?split(l):l.colon+1);
    let text='',group=null;const groups=[];
    for(const g of gs){
     const {char,score}=g.h<l.h*.22&&g.w>l.h*.22?{char:'-',score:0}:match(g);
@@ -142,9 +168,9 @@ const StatusImage=(()=>{
     if(char==='+'||char==='-'){group=[];groups.push(group)}
     group?.push(g);text+=char;
    }
-   return StatusImport.parseRow(text,groups.map(color));
+   return enemy?StatusImport.enemyRow(text):StatusImport.parseRow(text,groups.map(color));
   });
-  return {level,rows};
+  return {level,rows,enemy};
  }
  async function fromFile(file){
   const url=URL.createObjectURL(file),img=new Image();

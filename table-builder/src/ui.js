@@ -89,6 +89,7 @@
    if(exact)imports[1].restoreCap();else imports[1].releaseCap();
    wasExact=exact;
   }
+  $('openEnemyImport').hidden=exact;
   $('explain').textContent=hints[mode];
   $('typesBox').hidden=mode==='wide'||exact;
   $('tableBox').hidden=!['tables','person'].includes(mode);
@@ -109,6 +110,13 @@
   if($('result').childElementCount){$('result').replaceChildren();status('条件が変わりました。再度提案を実行してください。')}
  }
  for(const b of $('mode').children)b.onclick=()=>{mode=b.dataset.mode;updateMode();invalidate()};
+ $('openEnemyImport').onclick=()=>{
+  if(mode==='tables')$('exact').checked=true;
+  else mode='person';
+  updateMode();invalidate();
+  $('eimport').open=true;
+  $('eimport').scrollIntoView({block:'start'});
+ };
  for(const id of ['exact','orders','goal','types'])$(id).addEventListener('change',updateMode);
  function showInventory(){
   const x=P.owned(value('owned')),info=$('inventory');info.replaceChildren();

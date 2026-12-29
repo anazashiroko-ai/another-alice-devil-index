@@ -209,6 +209,7 @@ details.importer{background:#f3f8f5;border:1px solid #d1e3db;border-radius:10px;
 <button type="button" data-mode="tables" aria-pressed="false">指定テーブル</button>
 <button type="button" data-mode="person" aria-pressed="false">特定のアナザー</button></div>
 <p class="hint gap" id="explain"></p>
+<button type="button" id="openEnemyImport" class="gap">敵アナザー画面から入力</button>
 <div class="mt" id="typesBox" hidden><p class="lbl">相手の型 <small>複数選択可</small></p><div id="types" class="picker gap"></div></div>
 <div id="tableBox" class="mt" hidden>
 <label id="oppNameBox">相手のアナザー名 <small>任意</small><input id="oppName" maxlength="48"></label>
@@ -216,11 +217,11 @@ details.importer{background:#f3f8f5;border:1px solid #d1e3db;border-radius:10px;
 <p class="hint">左から1〜6T。/ で区切り、1行に1案、最大12案。空きは「-」、不明は「?」。末尾の省略枠は空きです。</p>
 <div id="exactBox" class="picker gap"><label><input id="exact" type="checkbox">相手のステータスを数値で指定</label></div></div>
 <div id="exactStats" class="mt" hidden><h3>相手のステータス</h3><details id="eimport" class="importer">
-<summary>スクショ・コピペから入力</summary>
+<summary>敵のスクショ・コピペから入力</summary>
 <input type="file" id="ephoto" accept="image/*" hidden>
 <button type="button" id="echoose" class="choose">スクリーンショットを選ぶ</button>
-<p class="hint">黒背景のステータス画面で、Lvと攻撃力から魔力までの4行が見える画像を選択。画像は端末内で読み取ります。</p>
-<label class="mt">またはステータスを貼り付け<textarea id="epaste" rows="4" placeholder="Lvと攻撃力・守備力・体力・魔力の行をそのまま貼り付け" spellcheck="false"></textarea></label>
+<p class="hint">「敵アナザー」画面のLvと4能力が写った画像を選択。画面全体でも読み取れます。画像は端末内で処理します。</p>
+<label class="mt">またはステータスを貼り付け<textarea id="epaste" rows="4" placeholder="Lvから魔力の数値まで。項目名と数値が別の行でもそのまま貼り付け" spellcheck="false"></textarea></label>
 <button type="button" class="gap" id="eparse">貼り付けた内容を読み取る</button>
 <p id="ereadMessage" role="status" class="hint"></p>
 <div id="edraft"></div>

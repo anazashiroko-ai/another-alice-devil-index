@@ -29,8 +29,12 @@ function setupStatus({prefix,title,stats,labels,el,button,option,numberBox,refre
  }
  function preview(data){
   draft.replaceChildren();
-  const guessed=data.rows.some(row=>row.terms.some(x=>x.guessed));
-  report(guessed?'色のない補正は並び順から仮置きしています。各項目をゲーム画面の色と照合してください。':'読み取った数値と色を確認してください。',guessed);
+  if(data.enemy){
+   report('敵アナザー形式を読み取りました。Lv・素の値・補正を確認してください。');
+  }else{
+   const guessed=data.rows.some(row=>row.terms.some(x=>x.guessed));
+   report(guessed?'色のない補正は並び順から仮置きしています。各項目をゲーム画面の色と照合してください。':'読み取った数値と色を確認してください。',guessed);
+  }
   const head=el(draft,'div',undefined,'between gap');
   el(head,'strong','読み取り結果');
   const cap=el(head,'span',undefined,'pill');
@@ -42,7 +46,9 @@ function setupStatus({prefix,title,stats,labels,el,button,option,numberBox,refre
    cap.textContent=n===null?'DP自動設定なし':n+' DP';
   };
   showCap();lv.oninput=showCap;
-  el(draft,'p','赤・緑は装備等、黄・水色はアシストに合算します。','hint');
+  if(data.enemy){
+   el(draft,'p','緑の数値はすべて装備補正です。アシストは空欄になります。分かる場合は反映後に別途入力してください。','hint');
+  }else el(draft,'p','赤・緑は装備等、黄・水色はアシストに合算します。','hint');
   const readers=data.rows.map((row,i)=>{
    const part=el(draft,'div',undefined,'import-stat');
    const name=labels[i],header=el(part,'div',undefined,'between');
@@ -57,6 +63,24 @@ function setupStatus({prefix,title,stats,labels,el,button,option,numberBox,refre
    };
    const {input:base,key}=field('素の値',row.base,i===2?1:0);
    key.textContent='素の値';base.id=prefix+'basePreview'+i;key.htmlFor=base.id;
+   if(data.enemy){
+    const equip=field('装備補正',row.equipment);
+    equip.key.textContent='装備補正';
+    equip.input.id=prefix+'equipmentPreview'+i;equip.key.htmlFor=equip.input.id;
+    const readEnemy=()=>{
+     if([base,equip.input].some(f=>!f.value||!f.validity.valid||Math.abs(+f.value)>999999999))
+      throw Error(name+'の数値を確認してください。');
+     const r=StatusImport.totals({base:+base.value,equipment:+equip.input.value});
+     if(r.total<(i===2?1:0))throw Error(name+'の合計を確認してください。');
+     return r;
+    };
+    part.oninput=()=>{
+     try{sum.textContent='計 '+readEnemy().total.toLocaleString('ja-JP')}
+     catch{sum.textContent='数値を確認'}
+    };
+    part.oninput();
+    return readEnemy;
+   }
    const extras=row.terms.map((term,j)=>{
     const {input,key}=field('補正'+(j+1),term.value);
     const select=el(key,'select');
@@ -87,7 +111,7 @@ function setupStatus({prefix,title,stats,labels,el,button,option,numberBox,refre
   });
   const error=el(draft,'p','','hint warn');error.setAttribute('role','alert');
   const hasTotal=$(prefix+'assistTotal').value!=='';
-  if(hasTotal)el(draft,'p','反映時にアシスト合計の指定を解除し、4種から再計算します。','hint');
+  if(hasTotal)el(draft,'p','反映時にアシスト合計の指定を解除します。4種すべて入力すると自動で合計します。','hint');
   const actions=el(draft,'div',undefined,'bar gap');
   button(actions,'入力欄に反映',()=>{
    if(busy())return;
@@ -103,7 +127,7 @@ function setupStatus({prefix,title,stats,labels,el,button,option,numberBox,refre
     if(lv.value){level.value=lv.value;setCap()}
     refresh();invalidate();
     const changed=lv.value?'レベル・4能力を反映しました。':'4能力を反映しました。レベルとDPは変更していません。';
-    clear();box.open=false;status.textContent=changed;
+    clear();box.open=false;status.textContent=changed+(data.enemy?' 緑の数値は装備等に反映し、アシストは空欄にしました。':'');
     if(box.getBoundingClientRect().top<0)box.scrollIntoView({block:'start'});
    }catch(e){error.textContent=e.message}
   },'primary');
