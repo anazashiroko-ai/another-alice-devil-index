@@ -64,6 +64,7 @@
   el($(side),'p','素の4種は必須。装備等は装備・アバター補正です。空欄の補正は開始値に加算しません。','hint');
   const fields=el($(extra),'div',undefined,'pair');
   for(const [k,label] of Object.entries(extraFields)){
+   if(k==='level')continue;
    const l=el(fields,'label',label),id=prefix+k;
    const options={gender:[['未指定',''],['男性','male'],['女性','female']],preferredAssistStat:[['未指定',''],...P.stats.map((s,i)=>[statLabels[i],s])],dollLatest:[['未指定',''],['はい','true'],['いいえ','false']]}[k];
    if(options){const select=el(l,'select');select.id=id;for(const [n,v] of options)option(select,n,v)}
@@ -71,6 +72,9 @@
   }
   el($(extra),'p','アシスト合計は指定値を優先します。未指定なら4種すべて入力時のみ自動合算。判定に必要な値が不明なら、その試合は判定不能になります。','hint');
  }
+ const imports=['','e'].map(prefix=>setupStatus({prefix,title:prefix?'相手':'自分',stats:P.stats,labels:P.labels,
+  el,button,option,numberBox,refresh:()=>refreshStats.forEach(fn=>fn()),invalidate,busy:()=>!!task}));
+ let wasExact=false;
  const ratios=table($('ratios'),['型',...statLabels]);
  for(const [k,title,r] of P.types){
   line(ratios,[title,...r.map(x=>x+'%')]);
@@ -81,6 +85,10 @@
  function updateMode(){
   for(const b of $('mode').children)b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
   const exact=mode==='person'||(mode==='tables'&&$('exact').checked);
+  if(exact!==wasExact){
+   if(exact)imports[1].restoreCap();else imports[1].releaseCap();
+   wasExact=exact;
+  }
   $('explain').textContent=hints[mode];
   $('typesBox').hidden=mode==='wide'||exact;
   $('tableBox').hidden=!['tables','person'].includes(mode);
@@ -136,8 +144,9 @@
   $('owned').value=P.owned(value('owned')).names.join('/');
   showInventory();$('owned').scrollTop=0;
  };
- $('form').oninput=e=>{if(e.target.id!=='lookup')invalidate()};
- $('form').onchange=e=>{if(e.target.id!=='lookup')invalidate()};
+ $('form').oninput=$('form').onchange=e=>{
+  if(e.target.id!=='lookup'&&!e.target.closest('.importer'))invalidate();
+ };
  function fighter(prefix){
   const all=suffix=>Object.fromEntries(P.stats.map(k=>[k,value(prefix+k+suffix)]));
   const extra=Object.fromEntries(Object.keys(extraFields).map(k=>[k,value(prefix+k)]));
@@ -166,7 +175,7 @@
  }
  $('stop').onclick=()=>{if(task){task.cancel=true;task.reject?.(new Error('中止'));finish(task);status('探索を中止しました。')}};
  $('form').onreset=()=>setTimeout(()=>{
-  mode='wide';$('result').replaceChildren();status('');
+  imports.forEach(x=>x.reset());mode='wide';$('result').replaceChildren();status('');
   for(const d of $('form').querySelectorAll('details'))d.open=false;
   refreshStats.forEach(fn=>fn());updateMode();showInventory();
  },0);
@@ -191,6 +200,11 @@
  }
  $('form').onsubmit=async event=>{
   event.preventDefault();if(task)return;
+  if(imports[0].pending()||(wasExact&&imports[1].pending())){
+   const box=$(imports[0].pending()?'import':'eimport');
+   box.open=true;box.scrollIntoView({block:'start'});
+   status('読み取り結果を反映するか、取り消してください。',true);return;
+  }
   $('result').replaceChildren();
   let plan;
   try{

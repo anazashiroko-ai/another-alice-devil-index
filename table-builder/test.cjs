@@ -260,3 +260,46 @@ test('大きい探索での再現性、合法性、別案の補完数、共通�
  }
  assert.equal(a.commonLoss,top.vector.filter((_,i)=>a.picks.every(x=>P.mark(x.vector[i])===2)).length);
 });
+
+const statusImport=require('./src/status.js');
+test('単体HTMLの各スクリプトがブラウザ用の構文として有効',()=>{
+ const {Script}=require('node:vm');
+ const scripts=[...fs.readFileSync(__dirname+'/index.html','utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)];
+ assert.ok(scripts.some(m=>m[1].includes('function setupStatus(')));
+ for(const [,js] of scripts)new Script(js);
+});
+test('レベルから上限DPを計算。通常区間とLv261以降の例外を全レベルで照合',()=>{
+ const starts=[1,21,41,61,81,101,121,141,161,181,201,221,241,261,291,300];
+ for(let lv=1;lv<=300;lv++){
+  assert.equal(statusImport.dpForLevel(String(lv)),4+starts.filter(n=>n<=lv).length,'Lv'+lv);
+ }
+ for(const v of ['',0,-1,2.1,'abc',301])assert.equal(statusImport.dpForLevel(v),null);
+});
+test('ステータスの貼り付けはLvUPと行動力を無視し、素・装備等・アシストを分離',()=>{
+ const input='Ｌｖ２４１：称号\r\n(LvUPまで…98765ex)\r\n■…ｱｼｽﾄﾊﾟﾗﾒｰﾀ\r\n攻撃力:800\n守備力：１，２００＋３００\n体力\u00a0\u00a0:12000+4300+17+111\n魔力  :9400 + 1800 + 52\n行動力:100/200';
+ const x=statusImport.parseText(input);
+ assert.equal(x.level,241);
+ assert.deepEqual(x.rows.map(statusImport.totals),[
+  {base:800,equipment:0,assist:0,total:800},
+  {base:1200,equipment:300,assist:0,total:1500},
+  {base:12000,equipment:4411,assist:17,total:16428},
+  {base:9400,equipment:1800,assist:52,total:11252}
+ ]);
+ assert(x.rows.flatMap(r=>r.terms).every(t=>t.guessed));
+ x.rows[1].terms[0].kind='cyan';
+ assert.deepEqual(statusImport.totals(x.rows[1]),{base:1200,equipment:0,assist:300,total:1500});
+});
+test('補正の色を優先し、省略された種類があっても並び順に依存しない',()=>{
+ const row=statusImport.parseRow('7000+70+18+410',['yellow','cyan','green']);
+ assert(row.terms.every(t=>!t.guessed));
+ assert.deepEqual(statusImport.totals(row),{base:7000,equipment:410,assist:88,total:7498});
+ const all=statusImport.parseRow('850+250+40+15+110',['red','yellow','cyan','green']);
+ assert.deepEqual(statusImport.totals(all),{base:850,equipment:360,assist:55,total:1265});
+});
+test('レベル省略は未指定を返す。欠落・複数人・壊れた加算を拒否',()=>{
+ const rows='攻撃力:100\n守備力:200\n体力:300\n魔力:400';
+ assert.equal(statusImport.parseText(rows).level,null);
+ for(const bad of [rows.slice(0,-6),rows+'\n'+rows,'Lv30\nLv40\n'+rows,rows+'+',rows+'++2',rows+'+10pt',rows+'+12,34']){
+  assert.throws(()=>statusImport.parseText(bad));
+ }
+});

@@ -1,0 +1,137 @@
+'use strict';
+function setupStatus({prefix,title,stats,labels,el,button,option,numberBox,refresh,invalidate,busy}){
+ const $=id=>document.getElementById(id);
+ const dp=$(prefix?'enemyDP':'dp'),level=$(prefix+'level'),note=$(prefix+'levelNote');
+ const status=$(prefix+'importStatus'),box=$(prefix+'import'),text=$(prefix+'paste'),file=$(prefix+'photo');
+ const draft=$(prefix+'draft'),message=$(prefix+'readMessage');
+ const kinds={red:'赤・装備',yellow:'黄・アシスト',cyan:'水色・魔女アシスト',green:'緑・強化アバター'};
+ let sequence=0,automatic=false,reading=false;
+ function setCap(){
+  const cap=StatusImport.dpForLevel(level.value);
+  if(cap!==null||automatic)dp.value=cap??'';
+  automatic=cap!==null;
+  updateNote();
+ }
+ function updateNote(){
+  const cap=StatusImport.dpForLevel(level.value);
+  note.textContent=!level.value?'Lv入力で上限DPを自動設定。手動で変更できます。':
+   cap===null?'自動計算はLv1〜300に対応。上限DPを手入力してください。':
+   'Lv'+level.value+' の上限は '+cap+' DP'+(String(cap)===dp.value?'':'（現在は手動設定）');
+ }
+ level.addEventListener('input',setCap);
+ dp.addEventListener('input',()=>{automatic=false;updateNote()});
+ function clear(){
+  sequence++;reading=false;draft.replaceChildren();message.textContent='';status.textContent='';file.value='';text.value='';
+ }
+ function report(text,warn=false){
+  message.className=warn?'hint warn':'hint';
+  message.textContent=text;
+ }
+ function preview(data){
+  draft.replaceChildren();
+  const guessed=data.rows.some(row=>row.terms.some(x=>x.guessed));
+  report(guessed?'色のない補正は並び順から仮置きしています。各項目をゲーム画面の色と照合してください。':'読み取った数値と色を確認してください。',guessed);
+  const head=el(draft,'div',undefined,'between gap');
+  el(head,'strong','読み取り結果');
+  const cap=el(head,'span',undefined,'pill');
+  const lv=numberBox(el(draft,'label','レベル'),prefix+'previewLevel',title+'の読み取りレベル',1);
+  lv.value=data.level??'';
+  lv.placeholder='未検出・手入力可';
+  const showCap=()=>{
+   const n=StatusImport.dpForLevel(lv.value);
+   cap.textContent=n===null?'DP自動設定なし':n+' DP';
+  };
+  showCap();lv.oninput=showCap;
+  el(draft,'p','赤・緑は装備等、黄・水色はアシストに合算します。','hint');
+  const readers=data.rows.map((row,i)=>{
+   const part=el(draft,'div',undefined,'import-stat');
+   const name=labels[i],header=el(part,'div',undefined,'between');
+   el(header,'strong',name);
+   const sum=el(header,'span',undefined,'hint');
+   const field=(label,value,min)=>{
+    const line=el(part,'div',undefined,'term');
+    const key=el(line,'label');
+    const input=numberBox(line,'',title+'の'+name+'の'+label,min);
+    input.value=value;
+    return {input,key};
+   };
+   const {input:base,key}=field('素の値',row.base,i===2?1:0);
+   key.textContent='素の値';base.id=prefix+'basePreview'+i;key.htmlFor=base.id;
+   const extras=row.terms.map((term,j)=>{
+    const {input,key}=field('補正'+(j+1),term.value);
+    const select=el(key,'select');
+    select.setAttribute('aria-label',name+'の補正'+(j+1)+'の種類');
+    if(term.guessed)option(select,term.kind==='red'||term.kind==='green'?'装備等（仮）':'アシスト（仮）','guess');
+    for(const [id,label] of Object.entries(kinds))option(select,label,id);
+    select.value=term.guessed?'guess':term.kind;
+    const paint=()=>{select.dataset.kind=select.value};
+    paint();select.onchange=paint;
+    return {input,select,term};
+   });
+   function read(){
+    for(const f of [base,...extras.map(e=>e.input)]){
+     if(!f.value||!f.validity.valid||!Number.isSafeInteger(+f.value)||Math.abs(+f.value)>999999999)throw Error(name+'の数値を確認してください。');
+    }
+    const result=StatusImport.totals({base:+base.value,terms:extras.map(e=>({kind:e.select.value==='guess'?e.term.kind:e.select.value,value:+e.input.value}))});
+    if(result.assist<0||result.total<(i===2?1:0))throw Error(name+'の補正を確認してください。');
+    return result;
+   }
+   function redraw(){
+    try{
+     const r=read();
+     sum.textContent='装備等 '+r.equipment+'　支援 '+r.assist+'　計 '+r.total.toLocaleString('ja-JP');
+    }catch{sum.textContent='数値を確認'}
+   }
+   part.oninput=redraw;redraw();
+   return read;
+  });
+  const error=el(draft,'p','','hint warn');error.setAttribute('role','alert');
+  const hasTotal=$(prefix+'assistTotal').value!=='';
+  if(hasTotal)el(draft,'p','反映時にアシスト合計の指定を解除し、4種から再計算します。','hint');
+  const actions=el(draft,'div',undefined,'bar gap');
+  button(actions,'入力欄に反映',()=>{
+   if(busy())return;
+   try{
+    if(lv.validity.badInput||lv.value&&(!lv.validity.valid||!Number.isSafeInteger(+lv.value)))throw Error('レベルは1以上の整数で入力してください。');
+    const rows=readers.map(read=>read());
+    stats.forEach((k,i)=>{
+     $(prefix+k).value=rows[i].base;
+     $(prefix+k+'Assist').value=rows[i].assist;
+     $(prefix+k+'Plus').value=rows[i].equipment;
+    });
+    $(prefix+'assistTotal').value='';
+    if(lv.value){level.value=lv.value;setCap()}
+    refresh();invalidate();
+    const changed=lv.value?'レベル・4能力を反映しました。':'4能力を反映しました。レベルとDPは変更していません。';
+    clear();box.open=false;status.textContent=changed;
+    if(box.getBoundingClientRect().top<0)box.scrollIntoView({block:'start'});
+   }catch(e){error.textContent=e.message}
+  },'primary');
+  button(actions,'取り消す',clear,'link');
+ }
+ async function photo(f){
+  if(!f||busy())return;
+  clear();reading=true;const id=sequence;
+  report('画像を読み取っています…');
+  try{
+   const data=await StatusImage.fromFile(f);
+   if(id===sequence)preview(data);
+  }catch(e){if(id===sequence)report(e.message,true)}
+  finally{if(id===sequence)reading=false}
+ }
+ file.onchange=()=>photo(file.files[0]);
+ $(prefix+'choose').onclick=()=>file.click();
+ text.onpaste=e=>{
+  const f=Array.from(e.clipboardData?.files||[]).find(file=>file.type.startsWith('image/'));
+  if(f){e.preventDefault();photo(f)}
+ };
+ text.oninput=()=>{sequence++;reading=false;draft.replaceChildren();status.textContent='';report('')};
+ $(prefix+'parse').onclick=()=>{
+  sequence++;reading=false;draft.replaceChildren();status.textContent='';
+  try{preview(StatusImport.parseText(text.value))}catch(e){report(e.message,true)}
+ };
+ updateNote();
+ return {reset(){clear();automatic=false;updateNote()},pending:()=>reading||draft.childElementCount>0,
+  releaseCap(){if(automatic){dp.value='';automatic=false;updateNote()}},
+  restoreCap(){if(!dp.value&&level.value)setCap()}};
+}

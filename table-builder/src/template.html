@@ -144,6 +144,23 @@ summary small{font-weight:400}
  .outcomes{gap:10px;font-size:13px}.outcomes strong{font-size:26px}.bar{flex-wrap:wrap;gap:6px}td,th{font-size:13px;padding:6px 4px}
 }
 @media(max-width:365px){.stats input[type=number]{font-size:14px}.row{gap:6px}.slot{padding:5px}.pair{gap:6px}.choice button{font-size:12px}h1{font-size:21px}}
+details.importer{background:#f3f8f5;border:1px solid #d1e3db;border-radius:10px;padding:4px 12px;margin:0 0 12px}
+.importer summary{font-size:15px}
+.importer[open]{padding-bottom:14px}
+.importer button.choose{width:100%;background:white;border-color:#79a99c;color:var(--deep)}
+.import-stat{border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
+.import-stat .between{gap:4px;flex-wrap:wrap}
+.import-stat .hint{margin:0;text-align:right;font-size:12px}
+.term{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:9px;align-items:center;margin-top:4px}
+.term select{font-size:14px;padding:6px 2px;border-left:5px solid}
+.term select[data-kind=red]{border-left-color:#c7463d}
+.term select[data-kind=yellow]{border-left-color:#d8ac0b}
+.term select[data-kind=cyan]{border-left-color:#16b4c9}
+.term select[data-kind=green]{border-left-color:#42a05a}
+.term input[type=number]{text-align:right}
+.importer .bar{flex-wrap:wrap}
+.importer .bar .primary{flex:1;font-size:15px;padding:9px}
+.import-status:not(:empty){color:var(--green);margin-bottom:8px}
 </style>
 </head>
 <body>
@@ -160,12 +177,25 @@ summary small{font-weight:400}
 <div class="cols">
 <section class="card">
 <div class="title"><span class="step">01</span><h2>自分の条件</h2></div>
-<div class="pair"><label>アナザー名 <small>任意</small><input id="myName" maxlength="48"></label><label>上限DP<input id="dp" inputmode="numeric" type="number" min="0" required></label></div>
+<details id="import" class="importer">
+<summary>スクショ・コピペから入力</summary>
+<input type="file" id="photo" accept="image/*" hidden>
+<button type="button" id="choose" class="choose">スクリーンショットを選ぶ</button>
+<p class="hint">黒背景のステータス画面で、Lvと攻撃力から魔力までの4行が見える画像を選択。画像は端末内で読み取ります。</p>
+<label class="mt">またはステータスを貼り付け<textarea id="paste" rows="4" placeholder="Lvと攻撃力・守備力・体力・魔力の行をそのまま貼り付け" spellcheck="false"></textarea></label>
+<button type="button" class="gap" id="parse">貼り付けた内容を読み取る</button>
+<p id="readMessage" role="status" class="hint"></p>
+<div id="draft"></div>
+</details>
+<p class="hint import-status" role="status" id="importStatus"></p>
+<label>アナザー名 <small>任意</small><input id="myName" maxlength="48"></label>
+<div class="pair gap"><label>レベル <small>任意</small><input type="number" min="1" id="level" inputmode="numeric"></label><label>上限DP<input id="dp" inputmode="numeric" type="number" min="0" required></label></div>
+<p id="levelNote" class="hint"></p>
 <div id="stats" class="gap"></div>
 <details class="gap"><summary>アシスト合計・人数と追加条件</summary><div id="selfExtra"></div></details>
 <div class="split"><div class="between"><label for="owned">所持デビル</label><span id="ownedCount" class="pill">0体</span></div>
 <textarea id="owned" rows="5" spellcheck="false" required aria-describedby="ownedHelp" placeholder="ゲーム内の所持一覧をそのまま貼り付け"></textarea>
-<p class="hint" id="ownedHelp">「名前：技名(DP)[属性]」の一覧から名前を自動抽出します。名前だけの入力、半角カナ、図鑑IDにも対応。区切りは /・カンマ・読点・改行です。</p>
+<p class="hint" id="ownedHelp"><strong>デビル設定→プルダウンデビル設定ページの一括コピペ入力可能</strong><br>「名前：技名(DP)[属性]」の一覧から名前を自動抽出します。名前だけの入力、半角カナ、図鑑IDにも対応。区切りは /・カンマ・読点・改行です。</p>
 <div id="inventory" aria-live="polite"></div>
 <button type="button" class="gap" id="namesOnly" hidden>名前だけに整形</button>
 <details id="picker" class="gap"><summary>図鑑から手持ちに追加・解除</summary>
@@ -185,7 +215,17 @@ summary small{font-weight:400}
 <label class="gap">相手のテーブル <small id="deckHelp"></small><textarea id="opponents" spellcheck="false" rows="3"></textarea></label>
 <p class="hint">左から1〜6T。/ で区切り、1行に1案、最大12案。空きは「-」、不明は「?」。末尾の省略枠は空きです。</p>
 <div id="exactBox" class="picker gap"><label><input id="exact" type="checkbox">相手のステータスを数値で指定</label></div></div>
-<div id="exactStats" class="mt" hidden><h3>相手のステータス</h3><div id="enemyStats"></div>
+<div id="exactStats" class="mt" hidden><h3>相手のステータス</h3><details id="eimport" class="importer">
+<summary>スクショ・コピペから入力</summary>
+<input type="file" id="ephoto" accept="image/*" hidden>
+<button type="button" id="echoose" class="choose">スクリーンショットを選ぶ</button>
+<p class="hint">黒背景のステータス画面で、Lvと攻撃力から魔力までの4行が見える画像を選択。画像は端末内で読み取ります。</p>
+<label class="mt">またはステータスを貼り付け<textarea id="epaste" rows="4" placeholder="Lvと攻撃力・守備力・体力・魔力の行をそのまま貼り付け" spellcheck="false"></textarea></label>
+<button type="button" class="gap" id="eparse">貼り付けた内容を読み取る</button>
+<p id="ereadMessage" role="status" class="hint"></p>
+<div id="edraft"></div>
+</details>
+<p class="hint import-status" role="status" id="eimportStatus"></p><label>レベル <small>任意</small><input type="number" min="1" id="elevel" inputmode="numeric"></label><p id="elevelNote" class="hint"></p><div id="enemyStats"></div>
 <details><summary>相手のアシスト合計・人数と追加条件</summary><div id="oppExtra"></div></details></div>
 <div id="synthetic">
 <div class="pair gap"><label>開始値の合計 <small>任意</small><input id="budget" type="number" min="1" placeholder="自分と同じ" inputmode="numeric"></label>

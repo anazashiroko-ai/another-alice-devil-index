@@ -10,8 +10,8 @@ function build(){
  const json=v=>JSON.stringify(v).replace(/</g,'\\u003c');
  const parts=[
   ...['kei_battle_engine_v0_2','kei_batch_rules_0048','kei_unified_engine_v0_4_8'].map(f=>read('../battle-engine/src/'+f+'.js')),
-  'const builderCatalog='+json(catalog)+';\nconst builderRegistry='+json(registry)+';\nconst builderRevision="提案版 2.1.1";',
-  read('src/planner.js'),read('src/ui.js')
+  'const builderCatalog='+json(catalog)+';\nconst builderRegistry='+json(registry)+';\nconst builderRevision="提案版 2.2";',
+  read('src/planner.js'),read('src/status.js'),read('src/status-image.js'),read('src/status-ui.js'),read('src/ui.js')
  ];
  if(parts.some(s=>/<\/script/i.test(s)))throw Error('Unsafe script boundary');
  return read('src/template.html').replace('<!-- INLINE -->',()=>parts.map(s=>'<script>'+s+'</script>').join('\n'));
