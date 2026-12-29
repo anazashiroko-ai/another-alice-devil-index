@@ -148,6 +148,7 @@ details.importer{background:#f3f8f5;border:1px solid #d1e3db;border-radius:10px;
 .importer summary{font-size:15px}
 .importer[open]{padding-bottom:14px}
 .importer button.choose{width:100%;background:white;border-color:#79a99c;color:var(--deep)}
+.status-sample{display:block;max-width:100%;height:auto;background:#000;margin:6px 0 8px;border-radius:4px;box-sizing:border-box;padding:5px}
 .import-stat{border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
 .import-stat .between{gap:4px;flex-wrap:wrap}
 .import-stat .hint{margin:0;text-align:right;font-size:12px}
@@ -180,9 +181,9 @@ details.importer{background:#f3f8f5;border:1px solid #d1e3db;border-radius:10px;
 <details id="import" class="importer">
 <summary>スクショ・コピペから入力</summary>
 <input type="file" id="photo" accept="image/*" hidden>
-<button type="button" id="choose" class="choose">スクリーンショットを選ぶ</button>
-<p class="hint">黒背景のステータス画面で、Lvと攻撃力から魔力までの4行が見える画像を選択。画像は端末内で読み取ります。</p>
-<label class="mt">またはステータスを貼り付け<textarea id="paste" rows="4" placeholder="Lvと攻撃力・守備力・体力・魔力の行をそのまま貼り付け" spellcheck="false"></textarea></label>
+<button type="button" id="choose" class="choose">スクショを選んで自動で読み取る</button>
+<p class="hint">黒背景のステータス画面で、Lvと攻撃力から魔力までの4行が見える画像を選択。画像は端末内で読み取ります。結果を確認して「入力欄に反映」を押してください。</p>
+<label class="mt">またはステータスをテキストで貼り付け<textarea id="paste" rows="4" placeholder="Lvと攻撃力・守備力・体力・魔力の行をそのまま貼り付け" spellcheck="false"></textarea></label>
 <button type="button" class="gap" id="parse">貼り付けた内容を読み取る</button>
 <p id="readMessage" role="status" class="hint"></p>
 <div id="draft"></div>
@@ -219,9 +220,9 @@ details.importer{background:#f3f8f5;border:1px solid #d1e3db;border-radius:10px;
 <div id="exactStats" class="mt" hidden><h3>相手のステータス</h3><details id="eimport" class="importer">
 <summary>敵のスクショ・コピペから入力</summary>
 <input type="file" id="ephoto" accept="image/*" hidden>
-<button type="button" id="echoose" class="choose">スクリーンショットを選ぶ</button>
-<p class="hint">「敵アナザー」画面のLvと4能力が写った画像を選択。画面全体でも読み取れます。画像は端末内で処理します。</p>
-<label class="mt">またはステータスを貼り付け<textarea id="epaste" rows="4" placeholder="Lvから魔力の数値まで。項目名と数値が別の行でもそのまま貼り付け" spellcheck="false"></textarea></label>
+<button type="button" id="echoose" class="choose">スクショを選んで自動で読み取る</button>
+<p class="hint">「敵アナザー」画面のLvと4能力が写った画像を選択。画面全体でも読み取れます。画像は端末内で処理します。結果を確認して「入力欄に反映」を押してください。</p>
+<label class="mt">またはステータスをテキストで貼り付け<textarea id="epaste" rows="4" placeholder="Lvから魔力の数値まで。項目名と数値が別の行でもそのまま貼り付け" spellcheck="false"></textarea></label>
 <button type="button" class="gap" id="eparse">貼り付けた内容を読み取る</button>
 <p id="ereadMessage" role="status" class="hint"></p>
 <div id="edraft"></div>

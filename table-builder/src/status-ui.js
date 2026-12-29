@@ -4,6 +4,11 @@ function setupStatus({prefix,title,stats,labels,el,button,option,numberBox,refre
  const dp=$(prefix?'enemyDP':'dp'),level=$(prefix+'level'),note=$(prefix+'levelNote');
  const status=$(prefix+'importStatus'),box=$(prefix+'import'),text=$(prefix+'paste'),file=$(prefix+'photo');
  const draft=$(prefix+'draft'),message=$(prefix+'readMessage');
+ const parse=$(prefix+'parse'),pasteLabel=text.closest('label');
+ function showPaste(visible){
+  pasteLabel.hidden=!visible;
+  parse.hidden=!visible||!text.value.trim();
+ }
  const kinds={red:'赤・装備',yellow:'黄・アシスト',cyan:'水色・魔女アシスト',green:'緑・強化アバター'};
  let sequence=0,automatic=false,reading=false;
  function setCap(){
@@ -21,7 +26,7 @@ function setupStatus({prefix,title,stats,labels,el,button,option,numberBox,refre
  level.addEventListener('input',setCap);
  dp.addEventListener('input',()=>{automatic=false;updateNote()});
  function clear(){
-  sequence++;reading=false;draft.replaceChildren();message.textContent='';status.textContent='';file.value='';text.value='';
+  sequence++;reading=false;draft.replaceChildren();message.textContent='';status.textContent='';file.value='';text.value='';showPaste(true);
  }
  function report(text,warn=false){
   message.className=warn?'hint warn':'hint';
@@ -29,11 +34,18 @@ function setupStatus({prefix,title,stats,labels,el,button,option,numberBox,refre
  }
  function preview(data){
   draft.replaceChildren();
-  if(data.enemy){
+  const missing=labels.filter((_,i)=>!data.rows[i]);
+  if(missing.length){
+   report(missing.join('・')+'を判別できませんでした。下の画像と照合し、空欄の数値を補ってください。',true);
+  }else if(data.enemy){
    report('敵アナザー形式を読み取りました。Lv・素の値・補正を確認してください。');
   }else{
    const guessed=data.rows.some(row=>row.terms.some(x=>x.guessed));
    report(guessed?'色のない補正は並び順から仮置きしています。各項目をゲーム画面の色と照合してください。':'読み取った数値と色を確認してください。',guessed);
+  }
+  if(data.samples){
+   if(data.block.some(row=>row.h<15))report(message.textContent+' 文字が小さいので、各行の元画像と数字を照合してください。',true);
+   if(!data.level)el(draft,'p','Lvは未検出です。必要に応じてレベルを入力してください。','hint warn');
   }
   const head=el(draft,'div',undefined,'between gap');
   el(head,'strong','読み取り結果');
@@ -54,11 +66,22 @@ function setupStatus({prefix,title,stats,labels,el,button,option,numberBox,refre
    const name=labels[i],header=el(part,'div',undefined,'between');
    el(header,'strong',name);
    const sum=el(header,'span',undefined,'hint');
+   if(data.samples){
+    const sample=data.samples[i];
+    sample.className='status-sample';sample.setAttribute('aria-label',name+'の元画像');
+    part.append(sample);
+   }
+   const manual=!row;
+   if(manual){
+    el(part,'p','要入力　素の値と、表示されている補正を入力してください。','hint warn');
+    row=data.enemy?{base:'',equipment:''}:{base:'',terms:Object.keys(kinds).map(kind=>({kind,value:''}))};
+   }
    const field=(label,value,min)=>{
     const line=el(part,'div',undefined,'term');
     const key=el(line,'label');
     const input=numberBox(line,'',title+'の'+name+'の'+label,min);
     input.value=value;
+    if(manual)input.placeholder=label==='素の値'?'必須':'なし';
     return {input,key};
    };
    const {input:base,key}=field('素の値',row.base,i===2?1:0);
@@ -68,7 +91,7 @@ function setupStatus({prefix,title,stats,labels,el,button,option,numberBox,refre
     equip.key.textContent='装備補正';
     equip.input.id=prefix+'equipmentPreview'+i;equip.key.htmlFor=equip.input.id;
     const readEnemy=()=>{
-     if([base,equip.input].some(f=>!f.value||!f.validity.valid||Math.abs(+f.value)>999999999))
+     if(!base.value||(!manual&&!equip.input.value)||[base,equip.input].some(f=>!f.validity.valid||Math.abs(+f.value)>999999999))
       throw Error(name+'の数値を確認してください。');
      const r=StatusImport.totals({base:+base.value,equipment:+equip.input.value});
      if(r.total<(i===2?1:0))throw Error(name+'の合計を確認してください。');
@@ -94,7 +117,7 @@ function setupStatus({prefix,title,stats,labels,el,button,option,numberBox,refre
    });
    function read(){
     for(const f of [base,...extras.map(e=>e.input)]){
-     if(!f.value||!f.validity.valid||!Number.isSafeInteger(+f.value)||Math.abs(+f.value)>999999999)throw Error(name+'の数値を確認してください。');
+     if((!f.value&&(f===base||!manual))||!f.validity.valid||!Number.isSafeInteger(+f.value)||Math.abs(+f.value)>999999999)throw Error(name+'の数値を確認してください。');
     }
     const result=StatusImport.totals({base:+base.value,terms:extras.map(e=>({kind:e.select.value==='guess'?e.term.kind:e.select.value,value:+e.input.value}))});
     if(result.assist<0||result.total<(i===2?1:0))throw Error(name+'の補正を確認してください。');
@@ -135,12 +158,12 @@ function setupStatus({prefix,title,stats,labels,el,button,option,numberBox,refre
  }
  async function photo(f){
   if(!f||busy())return;
-  clear();reading=true;const id=sequence;
+  clear();reading=true;showPaste(false);const id=sequence;
   report('画像を読み取っています…');
   try{
    const data=await StatusImage.fromFile(f);
    if(id===sequence)preview(data);
-  }catch(e){if(id===sequence)report(e.message,true)}
+  }catch(e){if(id===sequence){showPaste(true);report(e.message,true)}}
   finally{if(id===sequence)reading=false}
  }
  file.onchange=()=>photo(file.files[0]);
@@ -149,12 +172,17 @@ function setupStatus({prefix,title,stats,labels,el,button,option,numberBox,refre
   const f=Array.from(e.clipboardData?.files||[]).find(file=>file.type.startsWith('image/'));
   if(f){e.preventDefault();photo(f)}
  };
- text.oninput=()=>{sequence++;reading=false;draft.replaceChildren();status.textContent='';report('')};
- $(prefix+'parse').onclick=()=>{
+ text.oninput=()=>{
+  if(pasteLabel.hidden)return;
+  sequence++;reading=false;draft.replaceChildren();status.textContent='';report('');showPaste(true);
+ };
+ parse.onclick=()=>{
+  // An image is parsed on selection. A stray text action must never clear its preview.
+  if(reading||pasteLabel.hidden||!text.value.trim())return;
   sequence++;reading=false;draft.replaceChildren();status.textContent='';
   try{preview(StatusImport.parseText(text.value))}catch(e){report(e.message,true)}
  };
- updateNote();
+ showPaste(true);updateNote();
  return {reset(){clear();automatic=false;updateNote()},pending:()=>reading||draft.childElementCount>0,
   releaseCap(){if(automatic){dp.value='';automatic=false;updateNote()}},
   restoreCap(){if(!dp.value&&level.value)setCap()}};

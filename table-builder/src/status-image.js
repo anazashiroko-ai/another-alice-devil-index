@@ -13,27 +13,50 @@ const StatusImage=(()=>{
   }
   return out;
  }
- function pixels(ctx){
+ function pixels(ctx,screen=false,thin=false){
   const {width:w,height:h}=ctx.canvas,rgba=ctx.getImageData(0,0,w,h).data;
   const light=new Uint8Array(w*h),lines=new Uint32Array(h);
+  let peak=0;
   for(let i=0;i<light.length;i++){
    const k=i*4;
    light[i]=Math.max(rgba[k],rgba[k+1],rgba[k+2]);
-   if(light[i]>=threshold)lines[Math.floor(i/w)]++;
+   if(light[i]>peak)peak=light[i];
   }
-  function glyph(x,x2,y,y2){
+  if(screen){
+   // A visible scroll thumb can otherwise join every line into a single band.
+   // Mask only uninterrupted vertical strokes along the right edge.
+   for(let x=Math.ceil(w*.96);x<w;x++){
+    for(const [a,b] of spans(h,y=>light[y*w+x]>55)){
+     if(b-a<Math.max(40,Math.min(w*.15,h*.2)))continue;
+     for(let y=a;y<b;y++)light[y*w+x]=0;
+    }
+   }
+   if(peak>45&&peak<215)for(let i=0;i<light.length;i++)light[i]=Math.round(light[i]*255/peak);
+  }
+  if(thin){
+   // Remove a one-pixel halo from unusually heavy strokes. Keep RGB for colour sampling.
+   const source=light.slice();
+   for(let y=1;y<h-1;y++)for(let i=y*w+1;i<(y+1)*w-1;i++){
+    if(!source[i])continue;
+    light[i]=Math.min(source[i-1],source[i],source[i+1],
+     source[i-w-1],source[i-w],source[i-w+1],source[i+w-1],source[i+w],source[i+w+1]);
+   }
+  }
+  for(let i=0;i<light.length;i++)if(light[i]>=threshold)lines[Math.floor(i/w)]++;
+  function glyph(x,x2,y,y2,cut=threshold){
    const rows=spans(y2-y,j=>{
-    for(let a=x;a<x2;a++)if(light[(y+j)*w+a]>=threshold)return true;
+    for(let a=x;a<x2;a++)if(light[(y+j)*w+a]>=cut)return true;
     return false;
    });
+   if(!rows.length)throw Error('文字の輪郭が不明瞭です。');
    const top=y+rows[0][0],bottom=y+rows.at(-1)[1];
    return {x,top,w:x2-x,h:bottom-top,rows,light,rgba,stride:w};
   }
-  function columns(y,y2){
+  function columns(y,y2,cut=threshold){
    return spans(w,x=>{
-    for(let b=y;b<y2;b++)if(light[b*w+x]>=threshold)return true;
+    for(let b=y;b<y2;b++)if(light[b*w+x]>=cut)return true;
     return false;
-   }).map(([x,x2])=>glyph(x,x2,y,y2));
+   }).map(([x,x2])=>glyph(x,x2,y,y2,cut));
   }
   return {bands:spans(h,y=>lines[y]>0),columns,glyph};
  }
@@ -95,25 +118,39 @@ const StatusImage=(()=>{
   if(green===max)return 'green';
   return null;
  }
- function read(ctx){
-  const {bands,columns,glyph}=pixels(ctx);
+ function read(ctx,thin=false){
+  const {bands,columns,glyph}=pixels(ctx,true,thin);
   const lines=bands.filter(([a,b])=>b-a>=9&&b-a<160).map(([y,b])=>{
    const h=b-y,gs=columns(y,b);
-   const colon=gs.findIndex(g=>g.rows.length===2&&g.w<h*.25&&g.h>h*.38&&g.h<h*.9);
+   const findColon=parts=>parts.findIndex(g=>g.rows.length===2&&g.w<h*.28&&g.h>h*.35&&g.h<h*.91);
+   let colon=findColon(gs);
+   // Two faint dots can lose a pixel when the browser resizes the screenshot.
+   if(colon<0&&gs.length>2){
+    const soft=columns(y,b,55),i=findColon(soft);
+    if(i>=0&&soft[i].x>gs[0].x+h){
+     const dot=soft[i],before=gs.filter(g=>g.x+g.w<=dot.x),after=gs.filter(g=>g.x>=dot.x+dot.w);
+     return {y,h,gs:[...before,dot,...after],colon:before.length,pos:(dot.x-gs[0].x)/h};
+    }
+   }
    return {y,h,gs,colon,pos:colon<0?-1:(gs[colon].x-gs[0].x)/h};
   });
   const fail='数値を読み取れません。黒背景で攻撃力から魔力までの4行が欠けていない画像か、コピペをお使いください。';
   // Attack and defence have three full-width characters, HP and magic two.
-  let start=lines.findIndex((line,i)=>{
+  function selfBlock(line,i,minDots){
    const rows=lines.slice(i,i+4);
    if(rows.length!==4)return false;
    const gap=rows[1].y-line.y;
-   if(gap<=line.h||gap>=line.h*2.5||rows.some(r=>r.colon<0))return false;
-   const x=rows.map(r=>r.gs[r.colon].x);
-   return Math.abs(x[0]-x[1])<line.h*.35&&Math.abs(x[2]-x[3])<line.h*.35&&
-    rows.every((r,j)=>Math.abs(r.h-line.h)<line.h*.3&&Math.abs(r.y-line.y-j*gap)<line.h*.35&&
-     r.pos>(j<2?2.7:1.85)&&r.pos<(j<2?3.95:3.45));
-  });
+   if(gap<=line.h||gap>=line.h*2.5||rows.filter(r=>r.colon>=0).length<minDots)return false;
+   return rows.every((r,j)=>{
+    if(Math.abs(r.h-line.h)>line.h*.3||Math.abs(r.y-line.y-j*gap)>line.h*.35)return false;
+    if(r.colon<0)return Math.abs(r.gs[0].x-line.gs[0].x)<line.h*.35;
+    const pair=rows[j^1];
+    return r.pos>(j<2?2.7:1.85)&&r.pos<(j<2?3.95:3.45)&&
+     (pair.colon<0||Math.abs(r.gs[r.colon].x-pair.gs[pair.colon].x)<line.h*.35);
+   });
+  }
+  let start=lines.findIndex((line,i)=>selfBlock(line,i,4));
+  if(start<0)start=lines.findIndex((line,i)=>selfBlock(line,i,3));
   // Opponent rows share a wide gap between the label and number. Requiring
   // aligned edges and equal line spacing avoids taking the rank and win count.
   function split(line){
@@ -159,18 +196,80 @@ const StatusImage=(()=>{
    const n=Number(parts.map(m=>m.char).join(''));
    if(n>=1&&n<=300){level=n;break}
   }
-  const rows=lines.slice(start,start+4).map(l=>{
-   const gs=l.gs.slice(enemy?split(l):l.colon+1);
+  function decode(l,cut){
+   // Keep the original projection where possible. When neighbouring digits
+   // touch, locate the valleys between their vertical strokes.
+   function separate(g){
+    if(g.w<=l.h*.84)return [g];
+    const n=Math.round(g.w/(l.h*.60));
+    if(n<2||n>18)throw Error(fail);
+    const edges=[g.x];
+    for(let j=1;j<n;j++){
+     const centre=g.x+g.w*j/n,radius=Math.max(1,g.w/n*.23);
+     let best=Infinity,edge=0;
+     for(let x=Math.ceil(centre-radius);x<=centre+radius;x++){
+      let mass=0;
+      for(let y=g.top;y<g.top+g.h;y++)mass+=g.light[y*g.stride+x];
+      const score=mass/(255*g.h)+.12*Math.abs(x-centre)/radius;
+      if(score<best){best=score;edge=x}
+     }
+     if(best>.42)throw Error(fail);
+     edges.push(edge);
+    }
+    edges.push(g.x+g.w);
+    return edges.slice(1).map((right,i)=>glyph(edges[i],right,l.y,l.y+l.h,cut));
+   }
+   const offset=enemy?split(l):l.colon+1;
+   const left=l.gs[offset-1];
+   const gs=cut===threshold?l.gs.slice(offset):columns(l.y,l.y+l.h,cut).filter(g=>g.x>=left.x+left.w);
+   if(!gs.length||gs[0].x-left.x-left.w>(enemy?l.h*12:l.h*.68))throw Error(fail);
    let text='',group=null;const groups=[];
-   for(const g of gs){
+   for(const g of gs.flatMap(separate)){
     const {char,score}=g.h<l.h*.22&&g.w>l.h*.22?{char:'-',score:0}:match(g);
     if(score>.18||g.w>l.h*.84||g.h<l.h*.39&&char!=='-')throw Error(fail);
     if(char==='+'||char==='-'){group=[];groups.push(group)}
     group?.push(g);text+=char;
    }
    return enemy?StatusImport.enemyRow(text):StatusImport.parseRow(text,groups.map(color));
+  }
+  const block=lines.slice(start,start+4);
+  function heavy(l){
+   if(l.h<18||(!enemy&&l.colon<0))return false;
+   const first=l.gs[enemy?split(l):l.colon+1],last=l.gs.at(-1);
+   if(!first)return false;
+   const end=last.x+last.w;
+   let ink=0;
+   for(let y=l.y;y<l.y+l.h;y++)for(let x=first.x;x<end;x++)if(first.light[y*first.stride+x]>=threshold)ink++;
+   return ink/((end-first.x)*l.h)>.38;
+  }
+  if(!thin&&block.filter(heavy).length>=3){
+   try{
+    const retry=read(ctx,true);
+    if(retry.enemy===enemy&&retry.rows.every(Boolean)&&retry.block.every((r,i)=>Math.abs(r.y-block[i].y)<4)){
+     retry.level??=level;
+     return retry;
+    }
+   }catch{ /* The thinner image may have lost the dots. Keep the original. */ }
+  }
+  const rows=block.map(l=>{
+   if((!enemy&&l.colon<0)||l.h<14)return null;
+   // Faint or tiny digits can change shape at a single brightness cutoff.
+   // Require agreement instead of choosing an arbitrary conflicting reading.
+   const small=l.h<15;
+   const choices=new Map();
+   for(const cut of [threshold,62,105,76,118]){
+    let row;
+    try{row=decode(l,cut)}catch{continue}
+    if(!small&&cut===threshold)return row;
+    const key=JSON.stringify(row);
+    choices.set(key,{row,votes:(choices.get(key)?.votes||0)+1});
+   }
+   const ranked=[...choices.values()].sort((a,b)=>b.votes-a.votes);
+   if(!ranked.length||(small&&ranked.length>1)||ranked[0].votes<2||ranked[0].votes<=(ranked[1]?.votes||0))return null;
+   return ranked[0].row;
   });
-  return {level,rows,enemy};
+  const right=Math.max(...block.map(l=>l.gs.at(-1).x+l.gs.at(-1).w+l.h));
+  return {level,rows,enemy,right,block:block.map(l=>({y:l.y,h:l.h}))};
  }
  async function fromFile(file){
   const url=URL.createObjectURL(file),img=new Image();
@@ -182,7 +281,15 @@ const StatusImage=(()=>{
    canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);
    const ctx=canvas.getContext('2d',{willReadFrequently:true});
    ctx.drawImage(img,0,0,canvas.width,canvas.height);
-   return read(ctx);
+   const result=read(ctx);
+   // Only show the relevant row, never names or other profile information.
+   result.samples=result.block.map(({y,h})=>{
+    const sample=document.createElement('canvas');
+    sample.width=Math.min(result.right,canvas.width);sample.height=h+4;
+    sample.getContext('2d').drawImage(canvas,0,2-y);
+    return sample;
+   });
+   return result;
   }finally{URL.revokeObjectURL(url)}
  }
  return {fromFile,read};
