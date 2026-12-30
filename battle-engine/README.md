@@ -2,6 +2,8 @@
 
 **アナザー×アリス（アナアリ）の非公式・研究用シミュレーター。** 実際のゲームを操作したり、原作サーバーへ戦闘結果を書き戻したりするものではありません。
 
+[2026-12-30の修正と検証](research/2026-12-30-almiraj-and-audit-fixes.md)　アルミラージ系の発動条件、コッペリアの装備補正、黒い雌鶏のアシスト参照に関する注意を更新。
+
 ## 公開ページ
 
 - [戦闘エンジンを開く（GitHub Pages）](https://anazashiroko-ai.github.io/another-alice-devil-index/battle-engine/)

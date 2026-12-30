@@ -341,3 +341,45 @@ test('敵アナザーの同一行・タブ・空行・補正なしと負補正�
   assert.throws(()=>statusImport.parseText(bad));
  }
 });
+
+const auditStats=hp=>({base:{attack:1000,defense:5000,hp,magic:1000}});
+const auditFixed={orders:'fixed',fixed:'自自自自自自',samples:4,effort:'all',dp:3};
+test('AA-AUD-003 攻撃装備による勝敗境界は通常コッペリアで4敗、人形を作る版で4勝',()=>{
+ const player={...auditStats(100),equipment:{attack:2000,defense:2500},extra:{dollLatest:true}};
+ for(const owned of ['321','395']){
+  const p=plan({...auditFixed,owned,player,enemy:auditStats(1000)});
+  assert.deepEqual(P.evaluate(p,deck(owned)).counts,owned==='321'?[0,0,4,0]:[4,0,0,0]);
+  assert.deepEqual(P.evaluate(p,blank()).counts,[0,0,4,0]);
+  const b=P.replay(p,deck(owned),0);
+  assert.equal(b.fighters.enemy.current.hp,owned==='321'?395:-414);
+ }
+});
+test('押し付けで架空の勝ちを計上しない。負DPは編成側で有効',()=>{
+ for(const [id,dp] of [[282,2],[372,1]]){
+  const owned='221/'+id,d=deck(owned);
+  const p=plan({...auditFixed,owned,dp,orders:64,player:auditStats(5000),enemy:auditStats(5000)});
+  assert.equal(P.cost(d),dp);
+  assert.equal(P.violation(d,dp),'');
+  assert.deepEqual(P.evaluate(p,d).counts,[0,256,0,0]);
+  const b=P.replay(p,d,0);
+  assert.equal(b.fighters.enemy.current.hp,3995);
+  assert.equal(b.turns[1].fired.enemy.length,0);
+ }
+});
+test('AA-AUD-005 全枠空きは同じ条件で比較し、提案・共通敗戦・配置数には含めない',async()=>{
+ const p=plan({...auditFixed,owned:'78',player:auditStats(2000),enemy:auditStats(1206)});
+ const a=await P.search(p);
+ assert.equal(a.checked,6);
+ assert.deepEqual(a.emptyCounts,[4,0,0,0]);
+ assert.deepEqual(a.picks[0].counts,[0,4,0,0]);
+ assert(a.picks.every(r=>r.slots>0));
+ const weak=await P.search(plan({...auditFixed,owned:'395',player:{...auditStats(100),equipment:{attack:2000},extra:{dollLatest:true}},enemy:auditStats(1000)}));
+ assert.deepEqual(weak.emptyCounts,[0,0,4,0]);
+ assert.deepEqual(weak.picks[0].counts,[4,0,0,0]);
+ const zero=await P.search(plan({...auditFixed,dp:0,owned:'282',player:auditStats(5000),enemy:auditStats(5000)}));
+ assert.deepEqual(zero.emptyCounts,[0,4,0,0]);
+ assert(zero.picks.every(r=>r.slots>0));
+ const unknown=await P.search(plan({...auditFixed,owned:'31',dp:2,player:auditStats(5000),enemy:auditStats(5000),decks:'321'}));
+ assert.deepEqual(unknown.emptyCounts,[0,0,0,4]);
+ assert(unknown.picks[0].counts[3]===0);
+});

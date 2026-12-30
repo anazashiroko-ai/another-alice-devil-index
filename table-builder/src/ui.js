@@ -373,7 +373,11 @@
   el(card,'p',(a.screened?count(a.screened)+'配置を予備比較し、':'')+count(a.checked)+'配置を各'+count(n)+'条件で検証。'+
    (a.picks.length===1?'1案を表示。':a.picks.length+'案すべてが負ける条件は'+count(a.commonLoss)+'件。'),'mt');
   el(card,'p',p.fixtures.length+'対面 × 先攻'+p.masks.length+'通り × 乱数'+p.seeds.length+'系列'+(p.targets.length>1?' × 参照先3通り':'')+'。同一結果の再利用を含みます。実戦での勝率を示す数値ではありません。','hint gap');
+  const delta=a.emptyCounts[0]-top.counts[0];
+  el(card,'p','参考・全6枠空き　'+a.emptyCounts.map((v,i)=>['勝ち','引分','負け','判定不能'][i]+' '+count(v)).join(' ／ ')+
+   (delta>0?'。首位案より '+count(delta)+' 勝多い結果です。':''),delta>0?'warning gap':'hint gap');
   const why=details(card,'探索の内訳と比較表','gap');
+  el(why,'p','全6枠空きは同じ条件での比較用です。ゲーム内で設定できるか未確認のため、提案や共通の敗戦数には含めません。','hint');
   el(why,'p',objectives[p.goal]+'　同点では判定不能の少なさ、苦手対面・先後への強さ、勝利の早さ、少ない枠数・DPを順に比較。','hint');
   el(why,'p','使用できる手持ち '+p.inventory.ids.length+'体。'+(a.exhaustive?'推奨対象の全配置を検証。空き枠も考慮し、全枠空きは除外。':'差し替え '+a.refined+'案を含む予備比較。'+(a.rescues?'さらに、首位候補の敗戦を改善した '+a.rescues+'案を全条件で再検証。':'')+'未探索の配置により良い案が残る可能性があります。')+' 抜き差しを含む実行 '+count(a.runs)+'戦。','hint');
   if(a.picks.length>1){

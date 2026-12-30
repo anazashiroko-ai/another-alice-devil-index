@@ -568,7 +568,10 @@ function createPlanner(E, catalog, registry){
   }
   let commonLoss=0;
   for(let i=0;i<n;i++)if(picks.every(x=>mark(x.vector[i])===2))commonLoss++;
-  return {picks,checked,screened,refined,rescues,exhaustive:Boolean(all),commonLoss,n,runs:counter.runs,elapsed:Date.now()-start};
+  // A reference only. Never enter the empty deck into the ranked pool or the coverage count.
+  const baseline=evaluate(p,plain(),counter,false);
+  return {picks,checked,screened,refined,rescues,exhaustive:Boolean(all),commonLoss,n,
+   emptyCounts:baseline.counts,runs:counter.runs,elapsed:Date.now()-start};
  }
  return {rows,byId,byKey,types,stats,labels,marks,owned,normal,prepare,violation,parseDeck,cost,keys,orders,orderLabel,mark,groupSize,config,scenario,replay,evaluate,candidates,compare,search,total,name};
 }

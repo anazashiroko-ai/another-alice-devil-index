@@ -10291,7 +10291,8 @@
           "value": 0.01
         }
       ],
-      "implementationNotes": "DP−2の編成ボーナスは未実装。"
+      "implementationNotes": "現在体力を1%にする（端数未確認）。セットした本人の元のターンのみ発動。押し付けでは不発。編成時のDPは−2。",
+      "originalSlotOnly": true
     },
     {
       "id": 283,
@@ -11276,10 +11277,13 @@
       "nestedOperations": [],
       "operationParameters": [
         {
-          "op": "coppeliaDoll"
+          "op": "coppeliaDoll",
+          "stats": [
+            "defense"
+          ]
         }
       ],
-      "implementationNotes": "最新版ドール装備中は装備守備×3、未装備なら敵攻撃30%奪取。"
+      "implementationNotes": "最新ドール装備時は装備品の守備力のみを3倍。未装備なら敵攻撃力の30%を奪取。成長要素は未確認。"
     },
     {
       "id": 322,
@@ -12739,7 +12743,8 @@
           "fraction": 0.99
         }
       ],
-      "implementationNotes": "実戦13912→−13772→140：現在体力の99%を0方向に切り捨てて減算。DP−3の編成ボーナスは未実装。"
+      "implementationNotes": "実戦13912→−13772→140：現在体力の99%を0方向に切り捨てて減算。セットした本人の元のターンのみ発動。押し付けでは不発。編成時のDPは−3。",
+      "originalSlotOnly": true
     },
     {
       "id": 373,
@@ -13406,10 +13411,14 @@
       "nestedOperations": [],
       "operationParameters": [
         {
-          "op": "coppeliaDoll"
+          "op": "coppeliaDoll",
+          "stats": [
+            "attack",
+            "defense"
+          ]
         }
       ],
-      "implementationNotes": "装備ドールのシリーズに応じて装備攻守倍化／敵攻撃力30%奪取。成長要素不明。"
+      "implementationNotes": "最新ドール装備時は装備品の攻撃力と守備力を3倍。未装備なら敵攻撃力の30%を奪取。成長要素は未確認。"
     },
     {
       "id": 396,

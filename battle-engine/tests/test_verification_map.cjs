@@ -38,6 +38,7 @@ for(const row of map.models){
   const all=collect(rule.ops);
   assert.deepEqual(row.operationParameters,rule.ops,'rule args '+row.id);
   assert.equal(row.phase,rule.phase);
+  assert.equal(row.originalSlotOnly,rule.originalSlotOnly,'set slot restriction '+row.id);
   assert.equal(row.minTurn,rule.minTurn,'earliest turn '+row.id);
   assert.deepEqual(row.stages,rule.stages??null,'activation phases '+row.id);
   if(rule.stages){

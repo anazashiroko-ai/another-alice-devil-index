@@ -105,7 +105,8 @@ function pad(arr){
   if(!name||name.length>100)throw Error('自由入力デビル名は1〜100文字で指定');
   D[key]={name,phase:m[1],model:false,custom:true};
  }
- return [...arr];
+ // Older saved tables used a placeholder before #372 had a battle model.
+ return arr.map(k=>k==='lady_almiraj'?'catalog_372':k);
 }
 function config(src){
  const s={title:src.title||'自由実験',player:src.player,enemy:src.enemy,external:src.external||{},
@@ -120,9 +121,19 @@ function config(src){
  if(!['estimate','observed'].includes(s.damageMode))throw Error('ダメージモード不正');
  return s;
 }
+// Positive/negative slots distinguish owners even when both set the same devil.
+// Slot identity is consulted only for a live card. A rewritten copy has no set slot.
+function setSlot(side,turn){return side==='player'?turn:-turn;}
+function origins(side){return [1,2,3,4,5,6].map(t=>setSlot(side,t));}
+function exchangeSlot(b,i){
+ for(const pair of [b.tables,b.origins]){
+  const tmp=pair.player[i];pair.player[i]=pair.enemy[i];pair.enemy[i]=tmp;
+ }
+}
 function createBattle(input){const c=config(input);for(const side of ['player','enemy'])for(let i=0;i<6;i++){const k=c[side+'Deck'][i],d=D[k];if(d?.minimumTurn && i+1<d.minimumTurn)throw Error(`【${d.name}】は${d.minimumTurn}T以降にセット可能（${i+1}Tには置けない）`);}return {config:c,turn:0,complete:false,outcome:null,error:null,
  fighters:{player:fighter(c.player,'player'),enemy:fighter(c.enemy,'enemy')},
  original:{player:[...c.playerDeck],enemy:[...c.enemyDeck]},tables:{player:[...c.playerDeck],enemy:[...c.enemyDeck]},
+ origins:{player:origins('player'),enemy:origins('enemy')},
  events:[],turns:[],warnings:[],pending:[],sustained:[],blockedDevils:{player:new Set(),enemy:new Set()},
  blockedAttacks:{player:new Set(),enemy:new Set()},blockedActivations:{player:new Set(),enemy:new Set()},truncations:[],forcedFirst:{},reservationHistory:{},magicUntil:0,rngState:c.randomSeed||0x6d2b79f5};}
 const opp=id=>id==='player'?'enemy':'player';
@@ -202,6 +213,10 @@ function round(b){
   if((key==='nemophila'||key==='catalog_221')&&b.tables[opp(s)].includes('skuld')){emit('block',`${actor.name}の【ネモフィラ】は相手のスクルドによって発動を阻止された`);return;}
   if(source==='table'&&(suppressed.has(s)||b.blockedDevils[s].has(t))){b.blockedActivations[s].add(`${t}:${key}`);emit('block',`${actor.name}の【${dev.name}】は発動を封じられた`);return;}
   if(source!=='table' && sourceSlot!==null && b.tables[s][sourceSlot]===null){emit('block',`${dev.name}：呼出元の枠が消滅したため保留効果を取消（暫定仕様）`);return;}
+  if(BATCH_META[key]?.originalSlotOnly&&(source!=='table'||b.origins[s][t-1]!==setSlot(s,t)||b.original[s][t-1]!==key)){
+   emit('block',actor.name+'の【'+dev.name+'】はセットした本人の元のターンに限り発動するため不発',{side:s,key,source});
+   return;
+  }
   function recall(recalled){
    if(!recalled)return;
    // 再発動元の実枠を追跡し、通常配置と同じ段階で各効果を一度だけ実行する。
@@ -384,7 +399,7 @@ function round(b){
      case 'randomChoice':simpleSubops(roll(b)<op.p?op.opsA:op.opsB);break;
      case 'attackAgain':{const m=prev.estimateDamage(actor.current.attack*op.scale,target.current.defense);if(!m.ok){markUnknown('追撃ダメージ未計算');break;}target.current.hp-=m.damage;emit('attack',`${dev.name}の追加攻撃！ ${target.name}に${fstr(m.damage)}のダメージ〔補間〕`);break;}
      case 'extraAttackAtEnd':{const m=prev.estimateDamage(actor.current.attack*op.scale,target.current.defense);if(!m.ok){markUnknown('追加攻撃の式が未計算');break;}target.current.hp-=m.damage;emit('attack',`${dev.name}の終了時追撃！ ${target.name}に${fstr(m.damage)}のダメージ〔補間〕`);break;}
-     case 'coppeliaDoll':{const isLatest=externalBool(s,'dollLatest');if(b.complete)break;if(isLatest){for(const st of ['attack','defense'])actor.current[st]+=actor.activeEquipment[st]*2;}else{const stolen=target.current.attack*.3;target.current.attack-=stolen;actor.current.attack+=stolen;}break;}
+     case 'coppeliaDoll':{const isLatest=externalBool(s,'dollLatest');if(b.complete)break;if(isLatest){for(const st of op.stats)actor.current[st]+=actor.activeEquipment[st]*2;}else{const stolen=target.current.attack*.3;target.current.attack-=stolen;actor.current.attack+=stolen;}break;}
      case 'stealNextDevil':markUnknown('デビル奪取・再発動の仕様が未検証');break;
      case 'fenrirRandomAttack':{
        const drawn=roll(b),beasts=drawn<.7?1:drawn<.9?2:drawn<.99?3:10;
@@ -440,14 +455,27 @@ function round(b){
      case 'swapSelfMinEnemyMax':{let lo=STAT[0],hi=STAT[0];for(const k of STAT){if(actor.current[k]<actor.current[lo])lo=k;if(target.current[k]>target.current[hi])hi=k;}const v=actor.current[lo];actor.current[lo]=target.current[hi];target.current[hi]=v;break;}
      case 'incubusStatChange':{const a=Math.min(...STAT.map(k=>actor.current[k])),z=Math.min(...STAT.map(k=>target.current[k]));if(a===z){markUnknown('最低ステータス同値の処理未確認');break;}const w=a<z?actor:target;let k=STAT[0];for(const st of STAT)if(w.current[st]>w.current[k])k=st;w.current[k]=Math.min(...STAT.map(st=>w.current[st]));break;}
      case 'genderConditional':{const a=ext[s]?.gender,z=ext[opp(s)]?.gender;if(!a||!z){markUnknown('性別入力が必要');break;}if(a===z)actor.current.attack+=actor.current.defense*2;else disabled.add(opp(s));break;}
-     case 'stealAssistStats':for(const st of STAT){const v=externalNumber(opp(s),'assist_'+st);if(b.complete)break;target.current[st]-=v;actor.current[st]+=v;}break;
+     case 'stealAssistStats':{
+      let changed=false;
+      for(const st of STAT){
+       const v=externalNumber(opp(s),'assist_'+st);if(b.complete)break;
+       if(v!==target.assist[st])changed=true;
+       target.current[st]-=v;actor.current[st]+=v;
+      }
+      if(changed&&!b.complete){
+       const msg='黒い雌鶏：入力時のアシストを奪取。変化後の値を使うかは原作未確認';
+       if(!b.warnings.includes(msg))b.warnings.push(msg);
+       emit('caveat',msg);
+      }
+      break;
+     }
      case 'tsumaNaberius':if(actor.current.hp<actor.initial.hp)target.current.hp-=(actor.initial.hp-actor.current.hp);else if(actor.current.hp>actor.initial.hp)actor.current.hp*=.1;break;
      case 'cheshireCat':{const who=ext.initiator;if(who===undefined){markUnknown('仕掛けた側を外部入力');break;}if(who===s){disabled.add(s);disabled.add(opp(s));if(t<6){b.tables[s][t]=null;b.tables[opp(s)][t]=null;}}else{const p={...actor.current},q={...target.current};for(const st of ['attack','defense','magic']){const v=Math.floor((p[st]+q[st])*.5);actor.current[st]=v;target.current[st]=v;}}break;}
      case 'farinishMagicBoost':for(const side of [s,opp(s)])if(b.original[side].some(k=>k&&D[k].name.replace(/^[○◎]/,'')==='ファリニシュ'))actor.current.magic*=1.5;break;
      case 'titaniaWaterFire':{const a=b.original[s].filter(k=>k&&D[k].name!=='タイタニア'&&getDevAttr(k)==='水').length,z=b.original[opp(s)].filter(k=>k&&getDevAttr(k)==='火').length;actor.current.hp+=a*500;target.current.hp-=z*500;break;}
      case 'oberonTime':{const hour=externalNumber(s,'startHour'),init=ext.initiator;if(b.complete)break;if(init===undefined){markUnknown('仕掛けた側を設定');break;}if(init===s&&(hour===8||hour===15))for(const st of STAT)actor.current[st]*=2.5;break;}
      case 'catSidhe':{target.current.hp-=Math.min(...STAT.map(k=>actor.base[k]))*1.5;const i=b.tables[opp(s)].findIndex(k=>k&&D[k].name==='マウ・ビート');if(i>=0){b.tables[opp(s)][i]=null;for(const st of STAT){const v=target.current[st]/3;target.current[st]-=v;actor.current[st]+=v;}}break;}
-     case 'mastimaBeelzebub':if(b.tables[opp(s)].some(k=>k&&D[k].name==='ベルゼブブ')){b.tables[opp(s)]=b.tables[opp(s)].map(k=>k&&D[k].name==='ベルゼブブ'?null:k);b.tables[s]=[...b.original[s]];}break;
+     case 'mastimaBeelzebub':if(b.tables[opp(s)].some(k=>k&&D[k].name==='ベルゼブブ')){b.tables[opp(s)]=b.tables[opp(s)].map(k=>k&&D[k].name==='ベルゼブブ'?null:k);b.tables[s]=[...b.original[s]];b.origins[s]=origins(s);}break;
      case 'enemyAttackToHp':if(target.current.attack>=op.minRemain){const v=target.current.attack-op.minRemain;target.current.attack=op.minRemain;target.current.hp+=v;}break;
      case 'randomEnemyBaseToHp':{const st=STAT[Math.floor(roll(b)*4)],v=target.base[st];actor.current.hp+=v;target.current[st]-=v;break;}
      case 'secondLowestDebuff':{const values=STAT.map(k=>actor.current[k]).sort((a,b)=>a-b),v=values[1];for(const st of ['attack','defense','magic'])target.current[st]-=v;break;}
@@ -464,7 +492,7 @@ function round(b){
      case 'shamshelDp':{const dp=deckDp(opp(s),t-1);if(b.complete)break;if(dp>=2)b.tables[opp(s)][t-1]=null;if(dp>=3)actor.current.attack*=dp===3?1.5:2;if(dp>=5&&t<6)b.tables[opp(s)][t]=null;break;}
      case 'copyEnemyPositiveBoosts':for(const st of STAT)actor.current[st]+=Math.max(0,target.current[st]-target.initial[st]);break;
      case 'enemyTotalDpDamage':target.current.hp-=deckDpTotal(opp(s))*op.scale;break;
-     case 'restoreRemovedDevils':for(let i=0;i<6;i++)if(!b.tables[s][i]&&b.original[s][i])b.tables[s][i]=b.original[s][i];break;
+     case 'restoreRemovedDevils':for(let i=0;i<6;i++)if(!b.tables[s][i]&&b.original[s][i]){b.tables[s][i]=b.original[s][i];b.origins[s][i]=setSlot(s,i+1);}break;
      case 'deckCountDamage':{const side=op.side==='enemy'?opp(s):s;target.current.hp-=b.original[side].filter(k=>k&&getDevAttr(k)===op.attr).length*op.scale;break;}
      case 'setTwoLowestSelf':{const v=STAT.map(k=>({k,n:actor.current[k]})).sort((a,b)=>a.n-b.n);actor.current[v[0].k]=op.value;actor.current[v[1].k]=op.value;break;}
      case 'nanaAttrDestroyDamage':{let n=0;for(let i=0;i<6;i++)if(b.tables[opp(s)][i]&&getDevAttr(b.tables[opp(s)][i])==='火'){b.tables[opp(s)][i]=null;n++;}const a=b.original[s].filter(k=>k&&getDevAttr(k)==='水').length;target.current.hp-=(n+a)*1000;break;}
@@ -523,7 +551,7 @@ function round(b){
      case 'assistMultiplier':for(const side of [s,opp(s)]){const p=b.fighters[side],factor=side===s?op.self:op.enemy;for(const st of STAT){const v=p.assist[st]*(factor-1);p.assist[st]*=factor;p.current[st]+=v;}}break;
      case 'nightstalkDeck':{const dark=b.original[s].filter(k=>k&&getDevAttr(k)==='闇').length,light=b.original[opp(s)].filter(k=>k&&getDevAttr(k)==='光').length;actor.current.attack*=1+dark*.5;actor.current.defense*=1+light*.5;break;}
      case 'nightmareOwnRemoveDp':{let total=0;for(let i=0;i<6;i++){const k=b.tables[s][i];if(k&&k!==key){total+=Number(D[k].dp||0);b.tables[s][i]=null;}}actor.current.attack*=1+total;break;}
-     case 'gentlemanRotate':{const k=b.tables[opp(s)][t-1];if(k&&D[k].name===dev.name){if(!duelHandled.has(dev.name)){duelHandled.add(dev.name);if(op.variant==='normal'){disabled.add(s);disabled.add(opp(s));actor.current.hp+=500;target.current.hp+=500;}else{disabled.add(s);disabled.add(opp(s));actor.current.attack+=5000;target.current.attack+=5000;}}}else{const old=[...b.tables[opp(s)]];b.tables[opp(s)]=[...old.slice(3),...old.slice(0,3)];if(op.variant==='sword'){const g=ext[opp(s)]?.gender;if(g==='male')actor.current.attack*=1.5;else if(g==='female')target.current.defense*=1.5;else markUnknown('剣ジェントルマン：相手性別入力が必要');}}break;}
+     case 'gentlemanRotate':{const k=b.tables[opp(s)][t-1];if(k&&D[k].name===dev.name){if(!duelHandled.has(dev.name)){duelHandled.add(dev.name);if(op.variant==='normal'){disabled.add(s);disabled.add(opp(s));actor.current.hp+=500;target.current.hp+=500;}else{disabled.add(s);disabled.add(opp(s));actor.current.attack+=5000;target.current.attack+=5000;}}}else{for(const pair of [b.tables,b.origins]){const old=pair[opp(s)];pair[opp(s)]=[...old.slice(3),...old.slice(0,3)];}if(op.variant==='sword'){const g=ext[opp(s)]?.gender;if(g==='male')actor.current.attack*=1.5;else if(g==='female')target.current.defense*=1.5;else markUnknown('剣ジェントルマン：相手性別入力が必要');}}break;}
      case 'icarusExternal':{const floor=externalNumber(s,'maxFloor');if(b.complete)break;const fire=getDevAttr(b.tables[opp(s)][t-1])==='火';for(const st of STAT)actor.current[st]+=floor*(fire?-15:30);break;}
      case 'johnGoalSpecial':{const enemyKey=b.tables[opp(s)][t-1],special=enemyKey&&D[enemyKey].name==='マシュー・ホプキンス';if(special||actor.current.magic<10){const k=special?3:2;for(const st of ['attack','defense','magic'])target.current[st]-=actor.base.magic*k;}break;}
      case 'schrodingerCatBranches':{
@@ -596,7 +624,7 @@ function round(b){
      }
      case 'nemophilaSwapNext':{
        if(t>=6||!b.tables[s][t])break;
-       const tmp=b.tables[s][t];b.tables[s][t]=b.tables[opp(s)][t];b.tables[opp(s)][t]=tmp;
+       exchangeSlot(b,t);
        stopTurn(key);emit('effect','ネモフィラ：当ターンの戦闘を停止し、次ターンの双方札を交換');
        break;
      }
@@ -606,7 +634,7 @@ function round(b){
          const warning='マクスウェル：相手をアナザーと仮定。アナザー以外では効果なし';
          if(!b.warnings.includes(warning))b.warnings.push(warning);
        }
-       for(let i=0;i<6;i++){if(i===t-1)continue;const a=b.tables.player[i];b.tables.player[i]=b.tables.enemy[i];b.tables.enemy[i]=a;}
+       for(let i=0;i<6;i++)if(i!==t-1)exchangeSlot(b,i);
        break;
      }
      case 'stealEnemyDevilNow':stealEnemyThisTurn(s,key,t-1,'死と再生の奪取',depth);break;
@@ -665,12 +693,12 @@ function round(b){
    }
    case 'troll':{
     const side=opp(s),prev=[...b.tables[side]];
-    b.tables[side]=[null,...prev.slice(0,5)];
+    b.tables[side]=[null,...prev.slice(0,5)];b.origins[side]=[0,...b.origins[side].slice(0,5)];
     if(prev[5])b.truncations.push({turn:t,side,devil:prev[5]});
     emit('effect',`トロール：${b.fighters[side].name}の六枠を1ターン遅延（押出：${prev[5]?D[prev[5]].name:'なし'}）`);break;
    }
    case 'beelzebub':{
-    const side=opp(s);b.tables[side].reverse();emit('effect',`ベルゼブブ：${b.fighters[side].name}の現在の六枠を反転`);break;
+    const side=opp(s);b.tables[side].reverse();b.origins[side].reverse();emit('effect',`ベルゼブブ：${b.fighters[side].name}の現在の六枠を反転`);break;
    }
    case 'laplace':case 'vine':{
     const index=key==='vine'?t-2:c.laplaceTarget-1;
@@ -791,7 +819,7 @@ function round(b){
    case 'proserpina':{
     const src=b.tables[s][5],destination=b.tables[opp(s)][t];
     if(t>=6||!src||!destination){emit('effect','プロセルピナ：自分6Tまたは敵次ターンが空枠のため変更なし');break;}
-    b.tables[opp(s)][t]=src;
+    b.tables[opp(s)][t]=src;b.origins[opp(s)][t]=0;
     emit('effect',`プロセルピナ：敵${t+1}Tの${D[destination].name}を、自分6Tの${D[src].name}へ書き換え（再発動時も現在ターン基準）`);break;
    }
    case 'uval':{equipmentSubtract(target,STAT,'ウヴァル');break;}
@@ -862,6 +890,10 @@ function round(b){
    if(!b.warnings.includes(msg))b.warnings.push(msg);
   }
   b.tables[enemy][t-1]=null;
+  if(BATCH_META[stolen]?.originalSlotOnly){
+   emit('block',label+'：相手の【'+D[stolen].name+'】を奪取したが、セットした本人に限り発動するため不発');
+   return;
+  }
   for(const stage of stagesFor(stolen)){
    if(stage==='start')fire(side,stolen,{source:label,depth:depth+1,stage:stage});
    else b.pending.push({turn:t,side,key:stolen,phase:stage,sourceKey,sourceSlot});

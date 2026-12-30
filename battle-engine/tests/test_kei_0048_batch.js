@@ -912,4 +912,126 @@ check('AA-AUD-002 ヴィネで呼んだ聖杯を抱くウェパルも先攻ブ�
  assert.deepEqual(t.fired.player,['vine','catalog_268','catalog_268']);
 });
 
+function auditBattle(p,e,extra={},turns=1){
+ const deck=d=>blank().map((_,i)=>d[i]||null);
+ const base={attack:0,defense:5000,hp:10000,magic:1000};
+ const b=E.createBattle(config(deck(p),deck(e),{player:{base},enemy:{base},...extra}));
+ for(let i=0;i<turns&&!b.complete;i++)E.round(b);
+ return b;
+}
+for(const key of ['catalog_282','catalog_372']){
+ check(key+' 本人の元枠のみでHP減少。別ターンのヴィネでは重複発動しない',()=>{
+  const b=auditBattle([key,'vine'],[key],{},2);
+  assert.equal(b.fighters.player.current.hp,100);
+  assert.equal(b.fighters.enemy.current.hp,100);
+  assert.deepEqual(b.turns[1].fired.player,['vine']);
+  assert.equal(b.error,null);
+ });
+ check(key+' ネモフィラ交換は両方向、同名同枠でも不発。通常札は交換後に発動',()=>{
+  for(const reverse of [false,true])for(const other of [null,key,'ucobach']){
+   const a=['catalog_221',key],z=[null,other];
+   const b=auditBattle(reverse?z:a,reverse?a:z,{},2);
+   const giver=reverse?'enemy':'player',receiver=reverse?'player':'enemy';
+   assert.equal(b.tables[receiver][1],key);
+   assert.equal(b.tables[giver][1],other);
+   assert.equal(b.fighters[giver].current.defense,other==='ucobach'?15000:5000);
+   for(const side of ['player','enemy']){
+    assert.equal(b.fighters[side].current.hp,10000);
+    assert(!b.turns[1].fired[side].includes(key));
+   }
+   assert(b.turns[1].events.some(e=>e.type==='block'&&e.key===key));
+   assert.equal(b.error,null);
+  }
+ });
+ check(key+' プロセルピナの同名上書き、マクスウェル交換、奪取では体力を減らさない',()=>{
+  const copy=auditBattle(['proserpina',null,null,null,null,key],[null,key],{},6);
+  assert.equal(copy.tables.enemy[1],key);
+  assert.equal(copy.fighters.enemy.current.hp,10000);
+  assert.equal(copy.fighters.player.current.hp,100);
+  for(const [p,e,t] of [
+   [[null,'catalog_391',key],[],3],[[null,null,'catalog_306',key],[],4],
+   [[null,'catalog_83'],[null,key],2],[['catalog_215'],[null,key],2]
+  ]){
+   const b=auditBattle(p,e,{},t);
+   assert.equal(b.error,null);
+   assert.equal(b.fighters.player.current.hp,10000);
+   assert.equal(b.fighters.enemy.current.hp,10000);
+   assert(!b.turns[t-1].fired.player.includes(key));
+   if(t>2)assert.equal(b.tables.enemy[t-1],key);
+   else assert.equal(b.tables.enemy[t-1],null);
+  }
+ });
+ check(key+' 反転・遅延・3枠回転は元ターン以外不発、二重交換で元に戻れば発動',()=>{
+  for(const [op,slot] of [['beelzebub',5],['troll',0],['catalog_316',3]]){
+   const d=blank();d[slot]=key;
+   const b=auditBattle([op],d,{},6);
+   assert.equal(b.error,null);
+   assert.equal(b.fighters.enemy.current.hp,10000);
+   assert(b.events.some(e=>e.type==='block'&&e.key===key));
+  }
+  const back=auditBattle([null,'catalog_391',null,key],[null,null,'catalog_306'],{},4);
+  assert.equal(back.fighters.player.current.hp,100);
+  assert.equal(back.fighters.enemy.current.hp,10000);
+ });
+}
+check('旧設定のレディ・アルミラージも #372 に統一',()=>{
+ assert.equal(auditBattle(['lady_almiraj'],[]).fighters.player.current.hp,100);
+});
+for(const [key,attack,damage] of [['catalog_321',3000,605],['catalog_395',7000,1414]]){
+ check('AA-AUD-003 '+key+' 最新ドール・未装備・未指定を区別し有効装備だけを参照',()=>{
+  const base={attack:1000,defense:5000,hp:100000,magic:1000};
+  const player={base,equipment:{attack:2000,defense:2500}},enemy={base};
+  const x={player,enemy,external:{player:{dollLatest:true}}};
+  const b=auditBattle([key],[],x);
+  assert.equal(b.fighters.player.current.attack,attack);
+  assert.equal(b.fighters.player.current.defense,12500);
+  assert.equal(b.fighters.enemy.current.hp,100000-damage);
+  const flip=auditBattle([],[key],{player:enemy,enemy:player,external:{enemy:{dollLatest:true}},orders:Array(6).fill('enemy')});
+  assert.equal(flip.fighters.enemy.current.attack,attack);
+  assert.equal(flip.fighters.enemy.current.defense,12500);
+  const baseOnly=auditBattle([key],[],{...x,player:{base:{...base,attack:3000},equipment:{defense:2500}}});
+  assert.equal(baseOnly.fighters.player.current.attack,3000);
+  const disabled=auditBattle([null,key],['brand_folter'],x,2);
+  assert.equal(disabled.fighters.player.current.attack,1000);
+  assert.equal(disabled.fighters.player.current.defense,5000);
+  const recalled=auditBattle([key,'vine'],[],x,2);
+  assert.equal(recalled.fighters.player.current.attack,attack*2-3000);
+  assert.equal(recalled.fighters.player.current.defense,17500);
+  const no=auditBattle([key],[],{player,enemy,external:{player:{dollLatest:false}}});
+  assert.equal(no.fighters.player.current.attack,3300);
+  assert.equal(no.fighters.player.current.defense,7500);
+  assert.equal(no.fighters.enemy.current.attack,700);
+  const unknown=auditBattle([key],[],{player,enemy,external:{}});
+  assert.equal(unknown.outcome,'undetermined');assert.match(unknown.error,/dollLatest/);
+ });
+}
+check('AA-AUD-004 黒い雌鶏は元アシスト参照を維持し変化時だけ警告する',()=>{
+ const base={attack:1000,defense:5000,hp:100000,magic:1000},equipment={attack:250,defense:500,hp:500,magic:1000};
+ const player={base,equipment,assist:{attack:100,defense:200,hp:300,magic:400}};
+ const enemy={base,equipment,assist:{attack:50,defense:75,hp:100,magic:125}};
+ const x={player,enemy,external:{enemy:{assist_attack:50,assist_defense:75,assist_hp:100,assist_magic:125}}};
+ for(const reverse of [true,false]){
+  const p=['catalog_299','catalog_108'];
+  const b=auditBattle(reverse?p.reverse():p,[],x,2);
+  assert.equal(b.error,null);
+  assert.equal(b.fighters.player.current.attack,1800);
+  assert.equal(b.fighters.enemy.current.attack,1210);
+  assert.equal(b.warnings.some(msg=>msg.includes('入力時のアシスト')),!reverse);
+ }
+});
+
+check('AA-AUD-004 敵側も増減後は警告し、0と未指定を区別する',()=>{
+ const base={attack:1000,defense:5000,hp:100000,magic:1000};
+ const same={base},actor={base,assist:{attack:100}};
+ const data={assist_attack:100,assist_defense:0,assist_hp:0,assist_magic:0};
+ const b=auditBattle([],['catalog_299','catalog_108'],{player:actor,enemy:same,external:{player:data}},2);
+ assert.equal(b.fighters.enemy.current.attack,1100);
+ assert.equal(b.fighters.player.current.attack,920);
+ assert(b.warnings.some(msg=>msg.includes('入力時のアシスト')));
+ const zero=auditBattle([],['catalog_108'],{player:same,enemy:same,external:{player:{...data,assist_attack:0}}});
+ assert.equal(zero.error,null);assert.equal(zero.fighters.enemy.current.attack,1000);
+ const unknown=auditBattle([],['catalog_108'],{player:same,enemy:same,external:{}});
+ assert.equal(unknown.outcome,'undetermined');
+});
+
 console.log('004.8 suite:',tests,'defined assertions passed (other versions have separate suites)');
