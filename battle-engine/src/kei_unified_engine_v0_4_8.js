@@ -77,7 +77,8 @@ const BATCH_META=Object.fromEntries(BATCH_0048.map(x=>[x.key,x]));
 const META_LOOKUP=new Map((root?.KeiDevilMeta0048||BATCH_META_NODE).map(x=>[String(x.name).normalize('NFKC').replace(/^[○◎]+/,'').trim(),x]));
 const BATCH_EXCLUDED_0048=new Set(); // Alastor added from the 2026-11-14 observed damage log; unknown edge branches remain partial.
 SOURCE_RULES.push(...BATCH_0048.filter(x=>!BATCH_EXCLUDED_0048.has(x.id)));
-for(const x of SOURCE_RULES)D[x.key]={name:x.name,phase:x.phase,model:true,tier:x.coverage==='partial'?'description-partial':'source-model',sourceId:x.key,minimumTurn:x.minTurn,notes:x.comment,coverage:x.coverage||'existing',phases:x.stages||[x.phase]};
+// reactsAt describes a reaction to an incoming hit, not another activation on the owner's attack.
+for(const x of SOURCE_RULES)D[x.key]={name:x.name,phase:x.phase,model:true,tier:x.coverage==='partial'?'description-partial':'source-model',sourceId:x.key,minimumTurn:x.minTurn,notes:x.comment,coverage:x.coverage||'existing',phases:x.stages||[x.phase],reactsAt:x.reactsAt};
 for(const d of Object.values(D)){const meta=META_LOOKUP.get(String(d.name).normalize('NFKC').replace(/^[○◎]+/,'').trim());if(meta){d.dp=meta.dp;d.attr=meta.attr;}}
 for(const x of Object.values(D))if(x.model&&!x.tier)x.tier='legacy-preview';
 const KIJI3=['moloch','beleth','furcas','tsuma_naberius','lucifer','lady_almiraj'];
@@ -144,11 +145,35 @@ function round(b){
  b.turn++;let t=b.turn;const c=b.config,first=b.forcedFirst[t]||c.orders[t-1],order=[first,opp(first)],events=[];
  // A rewind may change the active table slot mid-round without re-running turn-start effects.
  const tempUndo=[],lastHits={player:0,enemy:0},turnReceived={player:0,enemy:0},duelHandled=new Set();
- const sprigganSurvival=new Set();
+ const sprigganSurvival=new Set(),counterAfterHit=new Set();
  const alastorReactive=new Map(); // Enabled only this round; the attack gain itself is permanent.
  b.absorbing=new Set(); // Ostar absorption is only active during this turn.
   const fired={player:[],enemy:[]},disabled=new Set(),suppressed=new Set(),evading=new Set(),reflecting=new Set(),confused=new Set(),postAttackUvalFata=new Set();let endTurn=false,hellRewoundInThisRound=false,moraAdvancedInThisRound=false;
  function emit(type,text,meta={}){const e={turn:t,type,text,...meta};b.events.push(e);events.push(e);}
+ function noteAssumption(msg){
+  if(b.warnings.includes(msg))return;
+  b.assumptions??=[];b.assumptions.push(msg);
+  b.warnings.push(msg);emit('caveat',msg);
+ }
+ function clearAilments(side){
+  confused.delete(side);reflecting.delete(opp(side));
+  b.sustained=b.sustained.filter(e=>e.target!==side);
+  if(b.deathCurses)b.deathCurses=b.deathCurses.filter(e=>e.target!==side);
+  if(b.statGrowth)b.statGrowth=b.statGrowth.filter(e=>e.target!==side||e.amount>=0);
+ }
+ function restoreShortfalls(f,target,stats,penalty=0){
+  const changes=[];
+  for(const st of stats){
+   const gap=f.initial[st]-f.current[st];
+   if(gap<=0)continue;
+   f.current[st]=f.initial[st];
+   if(penalty){
+    target.current[st]-=gap*penalty;
+    changes.push(`${LABEL[st]}回復${fstr(gap)}・敵-${fstr(gap*penalty)}`);
+   }
+  }
+  return changes;
+ }
  // 原作の予約寿命は未確認。番号ごとの予約を維持し、時間操作が絡む適用だけを明示する。
  function reserveFirst(turn,side){
   if(turn>6)return;
@@ -316,7 +341,11 @@ function round(b){
      }
      case 'stopTurn':stopAfterRule=true;break;
      case 'transfer':{const v=who(op.who).current[op.stat]*op.scale;who(op.who).current[op.stat]-=v;who(op.to).current[op.stat]+=v;break;}
-     case 'restoreIfBelow':for(const st of op.stats)f.current[st]=Math.max(f.current[st],f.initial[st]);break;
+     case 'restoreIfBelow':{
+       const changes=restoreShortfalls(f,target,op.stats,op.enemyPenalty);
+       if(op.enemyPenalty)emit('effect',`${dev.name}：${changes.join('、')||'低下能力なし'}`);
+       break;
+     }
      case 'attackTurnBoost':actor.current.attack+=actor.current.attack*t*op.scale;break;
      case 'rotateEnemy':{const q={...target.current};target.current.attack=q.magic;target.current.defense=q.attack;target.current.hp=q.defense;target.current.magic=q.hp;break;}
      case 'sacrificeHp':{const loss=actor.current.hp*op.fraction;actor.current.hp-=loss;actor.current.attack+=loss*op.attackScale;break;}
@@ -352,7 +381,7 @@ function round(b){
      case 'evade':evading.add(s);break;
      case 'chanceEvade':if(roll(b)<op.p)evading.add(s);break;
      case 'confuse':confused.add(opp(s));break;
-     case 'reflect':reflecting.add(s);break;
+     case 'counterAfterHit':counterAfterHit.add(s);break;
      case 'damageLastHit':target.current.hp-=lastHits[s]*op.scale;break;
      case 'reduceEnemyDefenseLastHit':target.current.defense-=lastHits[s]*(op.scale||1);break;
      case 'boostDefenseLastHit':actor.current.defense+=lastHits[s];break;
@@ -372,7 +401,13 @@ function round(b){
      case 'shuffleEnemyStats':{const vals=STAT.map(st=>target.current[st]);for(let i=vals.length-1;i>0;i--){const j=Math.floor(roll(b)*(i+1));[vals[i],vals[j]]=[vals[j],vals[i]];}STAT.forEach((st,i)=>target.current[st]=vals[i]);break;}
      case 'randomStatAdd':for(const st of op.stats)f.current[st]+=op.values[Math.floor(roll(b)*op.values.length)];break;
      case 'instantKillChance':if(roll(b)<op.p)target.current.hp=0;else if(op.failOps)for(const sub of op.failOps)if(sub.op==='multiply')for(const st of sub.stats)actor.current[st]*=sub.value;break;
-     case 'instantKillChanceFromDP':{const dp=deckDp(opp(s),t-1);if(b.complete)break;if(roll(b)<Math.min(1,dp*op.perDP))target.current.hp=0;break;}
+     case 'instantKillChanceFromDP':{
+       const dp=deckDp(opp(s),t-1);if(b.complete)break;
+       const chance=Math.max(0,Math.min(1,dp*op.perDP));
+       emit('effect',`敵${t}Tの${dp} DPを参照。即死の抽選確率 ${fstr(chance*100)}%`);
+       if(roll(b)<chance)target.current.hp=0;
+       break;
+     }
      case 'whenHour':{const hour=externalNumber(s,'startHour');if(b.complete)break;if(op.hours.includes(hour))simpleSubops(op.ops);break;}
      case 'whenAllDeckAttr':{const all=b.original[s].filter(Boolean);if(all.length&&all.every(key=>getDevAttr(key)===op.attr))simpleSubops(op.ops);break;}
      case 'attributeKindsBoost':{const kinds=new Set(b.original[s].filter(Boolean).map(getDevAttr));if(kinds.has(null)){markUnknown('属性未登録のデビルがある');break;}const n=kinds.size;if(n>=1&&n<=6)actor.current[op.stat]*=1+op.table[n-1];break;}
@@ -382,6 +417,11 @@ function round(b){
      case 'assistCompareEvade':{const own=externalNumber(s,'assistCount'),other=externalNumber(opp(s),'assistCount');if(b.complete)break;if(own>=other){actor.current.defense*=.5;actor.current.attack*=4;}else{actor.current.attack*=.5;actor.current.defense*=4;}evading.add(s);break;}
      case 'darkDeckDestroyCount':{const count=b.tables[opp(s)].filter(key=>key&&getDevAttr(key)==='闇').length;if(count===0){actor.current.defense=1;}else for(let i=t-1;i<Math.min(6,t-1+count);i++)b.tables[opp(s)][i]=null;break;}
      case 'reduceDamage':{b.damageReduction??=[];b.damageReduction.push({side:s,from:t,until:t+op.turns-1,fraction:op.fraction});break;}
+     case 'ignoreSmallHits':{
+       b.hitThreshold??={};
+       b.hitThreshold[s]=Math.max(b.hitThreshold[s]||0,op.limit);
+       break;
+     }
      case 'reviveOnce':{b.reviveCharges??={player:0,enemy:0};b.reviveCharges[s]++;break;}
      case 'resetEnemyAttack':target.current.attack=target.initial.attack;break;
      case 'repeatPrevious':if(t>1)recall(b.tables[s][t-2]);break;
@@ -531,7 +571,7 @@ function round(b){
      case 'scheduleDeathCurse':{b.deathCurses??=[];b.deathCurses.push({due:t+op.offset,target:opp(s),source:s});break;}
      case 'nemissaHarmonics':{const v=externalNumber(s,'harmonics');if(b.complete)break;if(ext.initiator!==s){markUnknown('ネミッサ：仕掛けた側の外部設定が必要');break;}target.current.hp-=Math.max(0,v-100)*4;break;}
      case 'deletedDevilCountBoost':{let count=0;for(const side of ['player','enemy'])for(let i=0;i<6;i++)if(b.original[side][i]&&!b.tables[side][i])count++;if(count){actor.current.attack*=1+count;actor.current.magic*=1+count;}break;}
-     case 'cureStatuses':confused.delete(s);reflecting.delete(opp(s));b.sustained=b.sustained.filter(e=>e.target!==s);break;
+     case 'cureStatuses':clearAilments(s);break;
      case 'registerEnemyAllStatDrain':{
        const amount=actor.current.magic*op.fraction;
        b.statGrowth??=[];
@@ -652,7 +692,8 @@ function round(b){
    if(key==='catalog_272'){
     if(t<6&&b.forcedFirst[t+1]===s)emit('effect',`${dev.name}：${t+1}Tの先攻を${actor.name}に予約`);
     else if(t===6)emit('effect',`${dev.name}：6Tのため次ターンの予約なし`);
-   }else if(rule.comment)emit('caveat',`${dev.name}：${rule.comment}`);
+   }else if(key==='catalog_199'||key==='catalog_257')noteAssumption(`${dev.name}：${rule.comment}`);
+   else if(rule.comment)emit('caveat',`${dev.name}：${rule.comment}`);
    return;
   }
   switch(key){
@@ -802,11 +843,7 @@ function round(b){
    }
    case 'lucifer':{
     // Explicitly provisional: correction base, rounding, and deletion timing lack a confirmed combat log.
-    const changes=[];
-    for(const stat of ['attack','defense','magic']){
-     const shortfall=Math.max(0,actor.initial[stat]-actor.current[stat]);
-     if(shortfall>0){actor.current[stat]=actor.initial[stat];target.current[stat]-=shortfall*3;changes.push(`${LABEL[stat]}回復${fstr(shortfall)}・敵-${fstr(shortfall*3)}`);}
-    }
+    const changes=restoreShortfalls(actor,target,['attack','defense','magic'],3);
     const removed=b.tables[opp(s)][t-1];b.tables[opp(s)][t-1]=null;
     emit('effect',`【仮】雪崩ルシファー：${changes.join('、')||'低下能力なし'}。敵の現在ターン枠${removed?'【'+D[removed].name+'】':'（空欄）'}を消去`);
     emit('caveat','【仮実装】元値との差×3で反撃・現在枠を即消去と解釈。原作の端数処理、発動済み能力への遡及、連鎖時の再参照は未検証');
@@ -961,16 +998,31 @@ function round(b){
     if(!hit?.ok){b.error=`${actor.name}の攻撃を計算できない：${hit?.reason||'計算式なし'}`;b.outcome='undetermined';b.complete=true;emit('unknown',b.error);break;}
     const receiver=confused.has(s)?actor:reflecting.has(opp(s))?actor:target;
     const reduction=Math.max(0,...(b.damageReduction||[]).filter(x=>x.side===opp(s)&&x.from<=t&&x.until>=t).map(x=>x.fraction));
-    hit.damage*=1-reduction;lastHits[s]=receiver===target?hit.damage:0;
+    const raw=hit.damage;
+    hit.damage*=1-reduction;
+    const reduced=hit.damage,ignored=reduced>0&&reduced<=(b.hitThreshold?.[receiver.id]||0);
+    if(ignored)hit.damage=0;
+    lastHits[s]=receiver===target?hit.damage:0;
     let actualOpponentAttackDamage=false;
-    if(receiver===target&&sprigganSurvival.has(opp(s))&&hit.damage>0&&target.current.hp>hit.damage){
+    let result=`${receiver.name}に${fstr(hit.damage)}のダメージ`;
+    if(ignored){
+     result=`${receiver.name}のルサリィが${fstr(reduced)}を無効化。実ダメージ0`;
+    }else if(receiver===target&&sprigganSurvival.has(opp(s))&&hit.damage>0&&target.current.hp>hit.damage){
      target.current.defense+=3*hit.damage;turnReceived[target.id]+=hit.damage;
-     emit('effect','スプリガン：受けた通常攻撃ダメージを回復し、守備力にその3倍を加算（即死時は不発）');
+     result=`${target.name}は${fstr(hit.damage)}を受け、スプリガンで${fstr(hit.damage)}回復（体力の差引0、守備力+${fstr(3*hit.damage)}）`;
+    }else if(receiver===target&&b.absorbing?.has(opp(s))){
+     target.current.hp+=hit.damage;lastHits[s]=0;
+     result=`${target.name}が${fstr(hit.damage)}を吸収。実ダメージ0、体力+${fstr(hit.damage)}`;
     }
-    else if(receiver===target&&b.absorbing?.has(opp(s))){target.current.hp+=hit.damage;lastHits[s]=0;emit('effect',`${target.name}は通常攻撃を吸収し回復`);}
     else{receiver.current.hp-=hit.damage;turnReceived[receiver.id]+=hit.damage;actualOpponentAttackDamage=receiver===target&&hit.damage>0;}
     const suffix=confused.has(s)?'〔混乱・自傷〕':reflecting.has(opp(s))?'〔反射〕':magical?'〔魔力戦・参照魔力／ダメージ式は仮式〕':'';
-    emit('attack',`${actor.name}の${magical?'攻撃魔法':'攻撃'}！ ${receiver.name}に${fstr(hit.damage)}のダメージ〔${hit.confidence}〕${suffix}`);
+    const cut=reduction?`${fstr(raw)}から${fstr(reduced)}に軽減。`:'';
+    emit('attack',`${actor.name}の${magical?'攻撃魔法':'攻撃'}！ ${cut}${result}〔${hit.confidence}〕${suffix}`);
+    // Resolve survival before any independent revival. Returned damage is not another normal attack.
+    if(actualOpponentAttackDamage&&receiver.current.hp>0&&counterAfterHit.has(receiver.id)){
+     actor.current.hp-=hit.damage;
+     emit('effect',`ネビロス：${receiver.name}が生存し、${actor.name}に被ダメージと同じ${fstr(hit.damage)}を返した`);
+    }
     if(actualOpponentAttackDamage&&alastorReactive.has(receiver.id)){
      const gain=hit.damage*alastorReactive.get(receiver.id);
      receiver.current.attack+=gain;
@@ -990,6 +1042,13 @@ function round(b){
  // 継続効果は終了時能力と独立。クロリッサのターン打切り後も処理する。
  // 両側の継続効果が同時発生する場合の優先順位は未検証であり、登録順を暫定採用。
  if(!b.complete){
+  for(const heal of b.statGrowth||[]){
+   if(heal.stat!=='hp'||heal.from>t||heal.amount<=0)continue;
+   if(b.sustained.some(e=>e.target===heal.target&&e.damage>0))
+    noteAssumption('終了時の継続ダメージと回復が重なっています。継続ダメージごとに復活・勝敗を判定し、生存時に回復します。原作の順序は未確認です。');
+   if(b.statGrowth.some(e=>e.target===heal.target&&e.stat==='hp'&&e.from<=t&&e.amount<0))
+    noteAssumption('終了時の毎ターンの体力減少と回復が重なっています。両方を適用後に復活・勝敗を判定します。原作の順序は未確認です。');
+  }
   for(const effect of b.sustained){
    if(b.complete)break;
    const receiver=b.fighters[effect.target];

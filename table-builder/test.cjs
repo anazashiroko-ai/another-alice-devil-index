@@ -383,3 +383,56 @@ test('AA-AUD-005 全枠空きは同じ条件で比較し、提案・共通敗戦
  assert.deepEqual(unknown.emptyCounts,[0,0,0,4]);
  assert(unknown.picks[0].counts[3]===0);
 });
+
+test('AA-AUD-005 候補なし・全候補判定不能でも、全空を提案と切り離して集計する',async()=>{
+ for(const [owned,dp,decks,reason,expected] of [
+  ['78',0,'-',/手持ち/,[4,0,0,0]],
+  ['321',3,'-',/player.dollLatest/,[4,0,0,0]],
+  ['78',0,'321',/手持ち/,[0,0,0,4]]
+ ]){
+  const p=plan({...auditFixed,owned,dp,decks,player:auditStats(2000),enemy:auditStats(1206)});
+  await assert.rejects(P.search(p),error=>{
+   assert.match(error.message,reason);
+   assert.deepEqual(error.emptyCounts,expected);
+   assert.equal(error.emptyErrors.length,expected[3]?1:0);
+   if(expected[3])assert.match(error.emptyErrors[0],/enemy.dollLatest/);
+   assert.equal(error.picks,undefined);
+   return true;
+  });
+ }
+});
+test('12月30・31日監査：固定配置の評価・再生と探索の首位勝数を照合する',async()=>{
+ for(const [id,dp,placement,decks,hp,ehp,magic,counts,turn,php,endHP] of [
+  [249,3,'-/249','200',5000,1000,1000,[4,0,0,0],5,4196,-5],
+  [257,3,'257','-',100,2000,1000,[4,0,0,0],5,100,-15],
+  [194,5,'194','-',100,400,3000,[0,0,4,0],1,-101,197],
+  [89,5,'-/89','60',400,1000,1000,[4,0,0,0],6,199,-110]
+ ]){
+  const player=auditStats(hp),enemy=auditStats(ehp);
+  player.base.magic=enemy.base.magic=magic;
+  const p=plan({...auditFixed,owned:String(id),dp,player,enemy,decks});
+  assert.deepEqual(P.evaluate(p,deck(placement)).counts,counts);
+  const b=P.replay(p,deck(placement),0);
+  assert.deepEqual([b.turn,b.fighters.player.current.hp,b.fighters.enemy.current.hp],[turn,php,endHP]);
+  const a=await P.search(p);
+  assert.equal(a.picks[0].counts[0],counts[0]);
+  assert.deepEqual(a.emptyCounts,[0,0,4,0]);
+ }
+});
+test('AA-AUD-011 敵6Tだけに2DPの札がある場合、5Tのデコラは現行仮定で20引分',()=>{
+ const p=plan({...auditFixed,owned:'199',decks:'-/-/-/-/-/31',player:auditStats(2000),enemy:auditStats(1200),samples:20});
+ const d=deck('-/-/-/-/199');
+ assert.deepEqual(P.evaluate(p,d).counts,[0,20,0,0]);
+ assert(P.replay(p,d,0).warnings.some(s=>s.includes('総DP')));
+});
+
+test('終了時の競合で評価が変わりうる場合は、選外も含めて仮定を一度だけ通知する',async()=>{
+ const player=auditStats(700),enemy=auditStats(1200);
+ player.base.magic=500;enemy.base.attack=500;
+ const p=plan({...auditFixed,owned:'313',dp:5,player,enemy,decks:'107'});
+ const a=await P.search(p);
+ assert.deepEqual(a.picks[0].counts,[0,0,4,0]);
+ assert.equal(a.checked,5);assert.equal(a.assumptions.length,1);
+ assert.match(a.assumptions[0],/継続ダメージごと/);
+ assert.deepEqual(P.evaluate(p,deck('-/-/313')).assumptions,[]);
+});

@@ -259,7 +259,7 @@ function createPlanner(E, catalog, registry){
  // no draws from RNG, no Laplace on either side, or identical inputs through a terminal prefix.
  function evaluate(p,d,counter={runs:0},keep=true){
   const n=groupSize(p)*p.fixtures.length,vector=keep?new Uint8Array(n):null;
-  const counts=emptyCount(),kd=keys(d),errors=new Set();
+  const counts=emptyCount(),kd=keys(d),errors=new Set(),assumptions=new Set();
   let first=0,second=0,turnSum=0,worst=Infinity,lossTurn=7,at=0;
   const selected=p.masks.map(orders);
   for(const f of p.fixtures){
@@ -287,6 +287,7 @@ function createPlanner(E, catalog, registry){
        const b=E.playAll(E.createBattle({...init,randomSeed:seed,laplaceTarget:target}));
        counter.runs++;code=packEnd(b);
        if(b.error&&errors.size<6)errors.add(b.error);
+       if(keep&&b.assumptions)for(const note of b.assumptions)assumptions.add(note);
        if(b.rngState===seed)same=code;
        if(shortcut&&b.turn<6){
         const prefix=(1<<b.turn)+(mask&((1<<b.turn)-1));
@@ -304,7 +305,7 @@ function createPlanner(E, catalog, registry){
    }
    worst=Math.min(worst,wins);
   }
-  return {deck:d,dp:cost(d),slots:d.filter(Boolean).length,counts,turnSum,worst,first,second,lossTurn,vector,errors:[...errors]};
+  return {deck:d,dp:cost(d),slots:d.filter(Boolean).length,counts,turnSum,worst,first,second,lossTurn,vector,errors:[...errors],assumptions:[...assumptions]};
  }
  function compare(a,b,goal){
   const risks=x=>x.counts[2]+x.counts[3];
@@ -412,7 +413,7 @@ function createPlanner(E, catalog, registry){
    await wait();
   }
   await progress('使用できる配置を確認中',1,true);
-  const errorExamples=new Set();
+  const errorExamples=new Set(),assumptions=new Set();
   function record(x){for(const s of x.errors)if(errorExamples.size<6)errorExamples.add(s)}
   let finals=all;
   if(!all){
@@ -451,11 +452,17 @@ function createPlanner(E, catalog, registry){
    const count=Math.max(8,Math.min(limits.final,Math.floor(limits.budget/unit)));
    finals=spread(ladder,count).map(x=>x.deck);
   }
-  if(!finals.length)fail('上限DPと配置条件を満たす手持ちの組み合わせがありません。');
+  // Keep the ranking error, but return the same unranked control as a successful search.
+  function noProposal(message){
+   const baseline=evaluate(p,plain(),counter,false);
+   throw Object.assign(new Error(message),{emptyCounts:baseline.counts,emptyErrors:baseline.errors});
+  }
+  if(!finals.length)noProposal('上限DPと配置条件を満たす手持ちの組み合わせがありません。');
   let top=[],best={};const initial=all?2:43,seen=new Set();
   function collect(x){
    const id=dkey(x.deck);if(seen.has(id))return;
    seen.add(id);checked++;record(x);
+   for(const note of x.assumptions)assumptions.add(note);
    if(x.counts[3]===x.vector.length)return;
    top.push(x);
    const head=x.deck[0];if(!best[head]||sort(x,best[head])<0)best[head]=x;
@@ -465,7 +472,7 @@ function createPlanner(E, catalog, registry){
    collect(evaluate(p,d,counter));
    await progress((all?'全配置':'有力候補')+'を全条件で対戦中　'+(i+1)+' / '+finals.length,initial+(85-initial)*(i+1)/finals.length);
   }
-  if(!top.length)fail('全候補が判定不能です。'+[...errorExamples].slice(0,3).join(' ／ '));
+  if(!top.length)noProposal('全候補が判定不能です。'+[...errorExamples].slice(0,3).join(' ／ '));
   top.sort(sort);
   if(!all){
    // Keep the opponent, order and RNG of a real defeat fixed. Try one edit in time to
@@ -571,7 +578,7 @@ function createPlanner(E, catalog, registry){
   // A reference only. Never enter the empty deck into the ranked pool or the coverage count.
   const baseline=evaluate(p,plain(),counter,false);
   return {picks,checked,screened,refined,rescues,exhaustive:Boolean(all),commonLoss,n,
-   emptyCounts:baseline.counts,runs:counter.runs,elapsed:Date.now()-start};
+   emptyCounts:baseline.counts,assumptions:[...assumptions],runs:counter.runs,elapsed:Date.now()-start};
  }
  return {rows,byId,byKey,types,stats,labels,marks,owned,normal,prepare,violation,parseDeck,cost,keys,orders,orderLabel,mark,groupSize,config,scenario,replay,evaluate,candidates,compare,search,total,name};
 }

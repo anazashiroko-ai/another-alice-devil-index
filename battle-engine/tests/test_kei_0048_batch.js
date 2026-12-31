@@ -1034,4 +1034,196 @@ check('AA-AUD-004 敵側も増減後は警告し、0と未指定を区別する'
  assert.equal(unknown.outcome,'undetermined');
 });
 
+// 日次監査 12/30・31。固定ヒットは競合順と境界を切り分ける合成値。
+function fixedAttacks(incoming=100,outgoing=100,extra={}){
+ const observedHits=[];
+ for(const attacker of ['player','enemy']){
+  const damage=attacker==='player'?outgoing:incoming;
+  for(const attack of [1000,1500,2000])for(const defense of [3000,4000,5000,10000])
+   observedHits.push({attacker,attack,defense,damage});
+  for(const [attack,defense] of [[3000,5000],[5000,3000],[1000,1000]])
+   observedHits.push({attacker,kind:'magic',attack,defense,damage});
+ }
+ return {player:auditFighter(10000),enemy:auditFighter(10000),damageMode:'observed',observedHits,...extra};
+}
+check('AA-AUD-006 トール：宣告後の解除、宣告前と満期当日の不発、先後差',()=>{
+ const input={player:auditFighter(5000),enemy:auditFighter(1000)};
+ const run=(turn,first='player')=>{
+  const p=blank();p[turn-1]='catalog_249';
+  return auditBattle(p,['catalog_200'],{...input,orders:Array(6).fill(first)},6);
+ };
+ const b=run(2);
+ assert.deepEqual(b.turns.slice(3).map(t=>[t.fighters.player.hp,t.fighters.enemy.hp]),[[4196,196],[4196,-5]]);
+ assert.equal(b.outcome,'winner:player');
+ assert.equal(run(1).outcome,'winner:enemy');
+ assert.equal(run(1,'enemy').outcome,'winner:player');
+ assert.equal(run(3).outcome,'winner:player');
+ const late=run(4);assert.equal(late.outcome,'winner:enemy');assert.equal(late.turn,4);
+ assert.equal(late.turns[3].fired.player.length,0);
+ const reverse=auditBattle(['catalog_200'],[null,'catalog_249'],{player:input.enemy,enemy:input.player},6);
+ assert.equal(reverse.outcome,'winner:enemy');assert.equal(reverse.turn,5);
+});
+check('AA-AUD-006 トール：発動後の再宣告と敵側にかけた宣告は解除しない',()=>{
+ const b=auditBattle(['catalog_200','catalog_249'],['catalog_200','vine'],fixedAttacks(),2);
+ assert.deepEqual(b.deathCurses.map(e=>[e.target,e.due]),[['enemy',4],['player',5]]);
+ E.playAll(b);assert.equal(b.outcome,'winner:player');assert.equal(b.turn,4);
+});
+check('AA-AUD-006 ウプイリの過去分は戻さず、以後の負の増減だけ解除する',()=>{
+ const enemy=auditFighter(10000);enemy.base.magic=2000;
+ const b=auditBattle([null,'catalog_249'],['catalog_254'],{player:auditFighter(10000),enemy},6);
+ assert.equal(b.turns.length,6);
+ for(const {fighters:{player:p}} of b.turns)assert.deepEqual([p.attack,p.defense,p.magic],[500,4500,500]);
+ assert.equal(b.fighters.player.current.hp,8294);
+ const side=auditFighter(50000);
+ const mixed=auditBattle(['catalog_254','catalog_313','catalog_249'],['catalog_254','hexennacht'],{player:side,enemy:side},3);
+ assert.equal(mixed.sustained.length,0);
+ assert.equal(mixed.statGrowth.filter(e=>e.target==='enemy'&&e.amount<0).length,4);
+ assert.deepEqual(mixed.statGrowth.filter(e=>e.target==='player').map(e=>e.amount),[750]);
+});
+check('AA-AUD-007 フォラス・オスタルの吸収と通常被弾をログでも区別',()=>{
+ for(const key of ['catalog_93','catalog_102']){
+  const enemy=auditFighter(10000);enemy.base.defense=4000;
+  const b=auditBattle([key],[],fixedAttacks(100,100,{enemy}));
+  assert.equal(b.error,null);assert.equal(b.fighters.player.current.hp,10100);
+  assert.equal(b.fighters.enemy.current.hp,key==='catalog_93'?10000:9900);
+  const attacks=b.events.filter(e=>e.type==='attack').map(e=>e.text);
+  assert(attacks.some(s=>s.includes('100を吸収。実ダメージ0、体力+100')));
+  assert(!attacks.some(s=>s.includes('シロコに100のダメージ')));
+ }
+ const equal=auditBattle(['catalog_102'],[],fixedAttacks());
+ assert.equal(equal.fighters.player.current.hp,9900);
+ assert(equal.events.some(e=>e.text.includes('シロコに100のダメージ')));
+});
+check('AA-AUD-007 スプリガン：致死・生存・攻撃不能のログと実際の差引',()=>{
+ for(const [hp,seed,left,def,recover] of [[100,12345,0,5000,false],[101,12345,101,5300,true],[100,1,100,5000,false]]){
+  const b=auditBattle(['catalog_190'],[],fixedAttacks(100,100,{player:auditFighter(hp),randomSeed:seed}));
+  assert.equal(b.error,null);
+  const p=b.fighters.player.current;
+  assert.deepEqual([p.hp,p.defense],[left,def]);
+  assert.equal(b.events.some(e=>e.type==='attack'&&e.text.includes('100回復（体力の差引0')),recover);
+ }
+});
+check('AA-AUD-008 ルサリィ：999・1000・1001の境界、持続、発動前、敵側',()=>{
+ for(const n of [999,1000,1001]){
+  const loss=n>1000?n:0;
+  const b=auditBattle([null,'catalog_257'],[],fixedAttacks(n),3);
+  assert.equal(b.error,null);
+  assert.deepEqual(b.turns.map(t=>t.fighters.player.hp),[10000-n,10000-n-loss,10000-n-2*loss]);
+  assert.equal(b.fighters.player.current.attack,2000);
+  assert.equal(b.events.filter(e=>e.type==='attack'&&e.text.includes('無効化')).length,loss?0:2);
+  const r=auditBattle([],['catalog_257'],fixedAttacks(100,n));
+  assert.equal(r.fighters.enemy.current.hp,10000-loss);
+ }
+ const blocked=auditBattle(['catalog_257'],['furcas_basic'],fixedAttacks(100,100,{orders:Array(6).fill('enemy')}));
+ assert.equal(blocked.fighters.player.current.hp,9900);assert.equal(blocked.fighters.player.current.attack,1000);
+});
+check('AA-AUD-008 ルサリィ：軽減後判定、吸収競合、魔力戦、直接ダメージとの区別（暫定）',()=>{
+ const cut=auditBattle(['catalog_211','catalog_257'],[],fixedAttacks(2000),2);
+ assert.equal(cut.error,null);assert.deepEqual(cut.turns.map(t=>t.fighters.player.hp),[9000,9000]);
+ const absorbed=auditBattle(['catalog_257','catalog_93'],[],fixedAttacks(),2);
+ assert.equal(absorbed.fighters.player.current.hp,10000);
+ const magic=auditBattle(['catalog_257'],[],fixedAttacks(1000),0);
+ magic.magicUntil=1;E.round(magic);assert.equal(magic.error,null);assert.equal(magic.fighters.player.current.hp,10000);
+ const player=auditFighter(10000);player.base.attack=500;
+ const direct=auditBattle(['catalog_257'],['nymph'],fixedAttacks(100,100,{player}));
+ assert.equal(direct.error,null);assert.equal(direct.fighters.player.current.hp,9250);
+});
+function nebirosInput(hp=10000,first='player',incoming=100){
+ const player=auditFighter(hp),enemy=auditFighter(20000);
+ player.base.magic=enemy.base.magic=3000;
+ return fixedAttacks(incoming,100,{player,enemy,orders:Array(6).fill(first)});
+}
+check('AA-AUD-009 ネビロス：先後両方で守魔交換を先に行い被弾後の生存時だけ同量を返す',()=>{
+ for(const first of ['player','enemy'])for(const hp of [10000,100,101]){
+  const b=auditBattle(['catalog_194'],[],nebirosInput(hp,first));
+  assert.equal(b.error,null);
+  const {player:p,enemy:e}=b.turns[0].fighters;
+  assert.deepEqual([e.defense,e.magic],[3000,5000]);
+  assert.equal(p.hp,hp-100);
+  assert.equal(e.hp,hp>100?19800:first==='player'?19900:20000);
+  assert.equal(b.outcome,hp===100?'winner:enemy':null);
+  assert.equal(b.events.filter(e=>e.text.includes('を返した')).length,hp>100?1:0);
+  assert(!b.events.some(e=>e.text.includes('〔反射〕')));
+ }
+});
+check('AA-AUD-009 ネビロスは通常反射と別。敵側・当ターン限り・発動封じ・魔力戦',()=>{
+ const r=auditBattle([],['catalog_194'],nebirosInput(),2);
+ assert.equal(r.error,null);assert.equal(r.fighters.player.current.hp,9700);assert.equal(r.fighters.enemy.current.hp,19800);
+ const blocked=auditBattle(['catalog_194'],['furcas_basic'],nebirosInput(10000,'enemy'));
+ assert.equal(blocked.fighters.enemy.current.defense,5000);assert.equal(blocked.fighters.enemy.current.hp,23900);
+ const magic=auditBattle(['catalog_194'],[],nebirosInput(),0);
+ magic.magicUntil=1;E.round(magic);assert.equal(magic.error,null);
+ assert.deepEqual([magic.fighters.player.current.hp,magic.fighters.enemy.current.hp],[9900,19800]);
+ const ondine=auditBattle(['ondine'],[],nebirosInput(100));
+ assert.deepEqual([ondine.fighters.player.current.hp,ondine.fighters.enemy.current.hp],[100,19900]);
+ assert(ondine.events.some(e=>e.text.includes('〔反射〕')));
+});
+check('AA-AUD-009 連携時の返却量は軽減後。無効化、致死後に別途復活、相互反撃',()=>{
+ const cut=auditBattle(['catalog_211','catalog_194'],[],nebirosInput(),2);
+ assert.equal(cut.error,null);assert.deepEqual([cut.fighters.player.current.hp,cut.fighters.enemy.current.hp],[9900,19750]);
+ const shield=auditBattle(['catalog_257','catalog_194'],[],nebirosInput(),2);
+ assert.equal(shield.error,null);assert.equal(shield.fighters.enemy.current.hp,19800);
+ const revived=auditBattle(['catalog_364','catalog_194'],[],nebirosInput(200),2);
+ assert.equal(revived.error,null);assert.equal(revived.fighters.player.current.hp,1);
+ assert.equal(revived.fighters.enemy.current.hp,19800);assert.equal(revived.reviveCharges.player,0);
+ const both=auditBattle(['catalog_194'],['catalog_194'],nebirosInput());
+ assert.equal(both.error,null);assert.deepEqual([both.fighters.player.current.hp,both.fighters.enemy.current.hp],[9800,19800]);
+});
+check('AA-AUD-010 ルシファー：攻守魔の不足分×3、エイルと雪崩の差、先後・敵味方反転',()=>{
+ for(const first of ['player','enemy'])for(const key of ['catalog_89','lucifer','eir']){
+  const b=auditBattle([null,key],['amon'],{player:auditFighter(400),enemy:auditFighter(1000),orders:Array(6).fill(first)},2);
+  const {player:p,enemy:e}=b.turns[1].fighters;
+  assert.deepEqual([p.attack,p.defense,p.magic],[1000,5000,1000]);
+  assert.deepEqual([e.attack,e.defense,e.magic],key==='eir'?[1000,5000,1000]:[-500,3500,-500]);
+  assert.equal(p.hp,199);
+ }
+ const r=auditBattle(['amon'],[null,'catalog_89'],{enemy:auditFighter(400),player:auditFighter(1000)},2);
+ assert.deepEqual([r.fighters.player.current.attack,r.fighters.enemy.current.hp],[-500,199]);
+});
+check('AA-AUD-010 補正込み初期値、上昇・同値・端数・HP対象外、通常版は敵札を消さない',()=>{
+ const player={...auditFighter(10000),equipment:{attack:200},assist:{attack:100}};
+ const b=auditBattle(['catalog_89'],['marbas'],{player,enemy:auditFighter(10000)},0);
+ Object.assign(b.fighters.player.current,{attack:1298.5,defense:5200,hp:8000});
+ b.blockedAttacks.player.add(1);b.blockedAttacks.enemy.add(1);
+ E.round(b);
+ const {player:p,enemy:e}=b.turns[0].fighters;
+ assert.deepEqual([p.attack,p.defense,p.magic,p.hp],[1300,5200,1000,8000]);
+ assert.deepEqual([e.attack,e.defense,e.magic,e.hp],[1493,5000,1000,10000]);
+ assert.equal(b.tables.enemy[0],'marbas');
+});
+check('AA-AUD-011 デコラ・フォルター：使用DPの参照範囲は実戦確認待ち。現行仮定を表示',()=>{
+ for(const t of [5,6]){
+  const p=blank(),e=blank();p[4]='catalog_199';e[t-1]='furcas_basic';
+  const b=auditBattle(p,e,{player:auditFighter(2000),enemy:auditFighter(1200),randomSeed:1},6);
+  assert.equal(b.outcome,t===5?'winner:player':'draw');
+  assert(b.warnings.some(s=>s.includes('当ターン枠のDP')));
+ }
+});
+check('終了時の継続ダメージ→復活・勝敗→生存時回復は暫定。毎ターン増減は合算後に判定',()=>{
+ const player=auditFighter(700),enemy=auditFighter(1200);
+ player.base.magic=500;enemy.base.attack=500;
+ const b=auditBattle([null,'catalog_313'],['hexennacht'],{player,enemy},6);
+ assert.equal(b.outcome,'winner:enemy');
+ assert.deepEqual(b.turns.map(t=>t.fighters.player.hp),[289,-122]);
+ assert.equal(b.warnings.filter(s=>s.includes('継続ダメージごと')).length,1);
+ for(const first of ['player','enemy']){
+  const hero=auditFighter(1000);hero.base.magic=800;
+  const hits=fixedAttacks(300,100,{player:hero,orders:Array(6).fill(first)});
+  const revived=auditBattle(['catalog_364','catalog_313'],['hexennacht'],hits,6);
+  assert.equal(revived.error,null);
+  assert.equal(revived.reviveCharges.player,0);
+  assert.deepEqual(revived.turns.map(t=>t.fighters.player.hp),[400,801,1001,1201,1401,1601]);
+  assert.equal(revived.outcome,'draw');
+ }
+ const hero={...auditFighter(1000),equipment:{hp:1000}};hero.base.magic=700;
+ for(const revive of [false,true]){
+  const a=auditBattle([revive?'catalog_364':null,'catalog_313'],['catalog_222'],{player:hero,enemy:auditFighter(1206)},6);
+  assert.equal(a.outcome,'winner:player');assert.equal(a.turns[3].fighters.player.hp,revive?700:697);
+  assert.equal(a.warnings.filter(s=>s.includes('両方を適用後')).length,1);
+  if(revive)assert.equal(a.reviveCharges.player,1);
+ }
+ const solo=auditBattle([null,'catalog_313'],[],{player,enemy},2);
+ assert(!solo.warnings.some(s=>s.includes('重なっています')));
+});
+
 console.log('004.8 suite:',tests,'defined assertions passed (other versions have separate suites)');

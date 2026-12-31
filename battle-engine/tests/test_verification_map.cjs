@@ -9,7 +9,7 @@ const definitions=new Map([...SOURCE_RULES,...batch].map(x=>[x.key,x]));
 assert.equal(definitions.size,349);
 assert.equal(state.devils.length,396);
 assert.equal(map.models.length,392);
-assert.equal(map.operators.length,170);
+assert.equal(map.operators.length,171);
 function collect(ops){
  const out=[];
  function walk(list,depth){for(const x of list||[]){
@@ -38,6 +38,8 @@ for(const row of map.models){
   const all=collect(rule.ops);
   assert.deepEqual(row.operationParameters,rule.ops,'rule args '+row.id);
   assert.equal(row.phase,rule.phase);
+  assert.deepEqual(row.reactsAt,rule.reactsAt,'incoming hit phases '+row.id);
+  if(rule.reactsAt)assert.deepEqual(live.timing,require('../../dist/devils.json')[row.id-1].timing,'reaction timing '+row.id);
   assert.equal(row.originalSlotOnly,rule.originalSlotOnly,'set slot restriction '+row.id);
   assert.equal(row.minTurn,rule.minTurn,'earliest turn '+row.id);
   assert.deepEqual(row.stages,rule.stages??null,'activation phases '+row.id);
@@ -60,7 +62,7 @@ for(const row of map.models){
 }
 assert.deepEqual(bucket,{verified:8,A:42,B:17,C:325});
 assert.equal(seen.size,392);
-assert.equal(membership.size,170);
+assert.equal(membership.size,171);
 assert.deepEqual(asSorted([...membership.keys()]),asSorted(map.operators.map(x=>x.name)));
 for(const op of map.operators){
  assert.deepEqual(asSorted(op.members),asSorted(membership.get(op.name)),
@@ -68,8 +70,8 @@ for(const op of map.operators){
  assert.equal(op.members.length,new Set(op.members).size,'no duplicates '+op.name);
 }
 const top=new Set(map.models.flatMap(x=>x.topLevelOperations));
-assert.equal(top.size,169);
+assert.equal(top.size,170);
 const counters=state.counts;
 assert.equal(counters.verified+counters.provisional+counters.description+counters.partial+counters.legacy,392);
 assert.equal(counters.pending,4);
-console.log('PASS verification map: 392 modeled / 349 declarative / 43 manual / 170 operators (169 top-level) / 8+42+17+325 evidence');
+console.log('PASS verification map: 392 modeled / 349 declarative / 43 manual / 171 operators (170 top-level) / 8+42+17+325 evidence');

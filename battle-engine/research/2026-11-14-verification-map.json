@@ -7,10 +7,10 @@
     "modeled": 392,
     "ruleBased": 349,
     "manual": 43,
-    "topLevelOpKinds": 169,
-    "allOpKindsIncludingNested": 170,
+    "topLevelOpKinds": 170,
+    "allOpKindsIncludingNested": 171,
     "sharedOpKinds": 50,
-    "oneDevilOpKinds": 120,
+    "oneDevilOpKinds": 121,
     "evidence": {
       "verified": 8,
       "A": 42,
@@ -1913,10 +1913,21 @@
       "nestedOnly": []
     },
     {
-      "name": "reflect",
+      "name": "counterAfterHit",
       "family": "攻撃・防御・状態",
       "members": [
         194
+      ],
+      "mainObserved": [],
+      "partialObserved": [],
+      "registryVerified": [],
+      "nestedOnly": []
+    },
+    {
+      "name": "ignoreSmallHits",
+      "family": "攻撃・防御・状態",
+      "members": [
+        257
       ],
       "mainObserved": [],
       "partialObserved": [],
@@ -5050,10 +5061,11 @@
             "attack",
             "defense",
             "magic"
-          ]
+          ],
+          "enemyPenalty": 3
         }
       ],
-      "implementationNotes": "自身の能力復元部分。敵デバフは未モデル。"
+      "implementationNotes": "攻守魔の能力ごとに開始値まで回復し、不足分の3倍を敵の同じ能力から減算。負値・端数の扱いは未確認。"
     },
     {
       "id": 90,
@@ -7791,7 +7803,10 @@
           "probability": 0.5
         }
       ],
-      "implementationNotes": "50％で敵を当ターン攻撃不能。失敗して通常攻撃で生存した場合、受けたダメージを回復し守備力に3倍分加算。即死した場合は復活しない。"
+      "implementationNotes": "50％で敵を当ターン攻撃不能。失敗して通常攻撃で生存した場合、受けたダメージを回復し守備力に3倍分加算。即死した場合は復活しない。",
+      "reactsAt": [
+        "after"
+      ]
     },
     {
       "id": 191,
@@ -7869,12 +7884,12 @@
       "evidenceLevel": "C",
       "evidence": null,
       "ruleKind": "declarative",
-      "phase": "before",
+      "phase": "start",
       "stages": null,
       "minTurn": 1,
       "topLevelOperations": [
         "swap",
-        "reflect"
+        "counterAfterHit"
       ],
       "nestedOperations": [],
       "operationParameters": [
@@ -7884,10 +7899,13 @@
           "second": "enemy.magic"
         },
         {
-          "op": "reflect"
+          "op": "counterAfterHit"
         }
       ],
-      "implementationNotes": "反射は本来被弾後に発動するため未検証。"
+      "implementationNotes": "開始時に敵の守備力と魔力を交換。当ターンの通常攻撃を受けて生存した場合に同量を返す。復活などとの優先順は未確認。",
+      "reactsAt": [
+        "before"
+      ]
     },
     {
       "id": 195,
@@ -8023,7 +8041,7 @@
           "who": "self"
         }
       ],
-      "implementationNotes": "敵現在DP×5%で即死、自己攻撃停止。5T以降。"
+      "implementationNotes": "5T以降。敵の当ターン枠のDP×5%で即死と仮定し、自己攻撃停止。総DP参照の可能性、負DP・消去枠の扱いは未確認。"
     },
     {
       "id": 200,
@@ -9372,7 +9390,7 @@
           "op": "cureStatuses"
         }
       ],
-      "implementationNotes": "混乱・継続デバフなど解除。隠し追加効果は不明。"
+      "implementationNotes": "混乱・死の宣告・継続ダメージ・毎ターンの減算を解除。既に減った値は維持する仮定。隠し追加効果は不明。"
     },
     {
       "id": 250,
@@ -9569,7 +9587,8 @@
       "stages": null,
       "minTurn": 1,
       "topLevelOperations": [
-        "multiply"
+        "multiply",
+        "ignoreSmallHits"
       ],
       "nestedOperations": [],
       "operationParameters": [
@@ -9580,9 +9599,13 @@
             "attack"
           ],
           "value": 2
+        },
+        {
+          "op": "ignoreSmallHits",
+          "limit": 1000
         }
       ],
-      "implementationNotes": "1000以下のダメージ無効化は未実装。"
+      "implementationNotes": "攻撃力2倍。発動後、軽減後の通常攻撃（物理・魔力戦）が1000以下なら継続して無効化。直接・継続ダメージ等への適用と競合順は未確認。"
     },
     {
       "id": 258,

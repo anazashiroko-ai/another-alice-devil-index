@@ -1,8 +1,10 @@
-# デビルテーブル自動提案エンジン 2.3.2
+# デビルテーブル自動提案エンジン 2.3.3
 
-2026-12-30　[公開版を開く](https://anazashiroko-ai.github.io/another-alice-devil-index/table-builder/) ・ [デビル図鑑](../dist/) ・ [仮想戦闘 004.8](../battle-engine/)
+2027-01-01　[公開版を開く](https://anazashiroko-ai.github.io/another-alice-devil-index/table-builder/) ・ [デビル図鑑](../dist/) ・ [仮想戦闘 004.8](../battle-engine/)
 
 自分の能力値、上限DP、手持ちに合わせて、最大6枠の初期配置を比較する。対戦計算はブラウザ内で行い、入力をサーバーに送らない。特定のプレイヤーの所持札やステータスは初期値に使わない。
+
+2.3.3 でトール、ルサリィ、ネビロス、ルシファーの計算を更新した。旧版での提案は同じ入力で再計算してください。提案できる配置がない場合も全6枠空きの参考成績を表示する。全条件で比較した配置でルサリィ、デコラ・フォルターが発動した場合や、終了時の減少と回復が重なった場合は「勝敗に影響しうる仮定」を確認できる。[修正前後の比較と未確認事項](../battle-engine/research/2027-01-01-daily-audit-fixes.md)を参照。
 
 2.3.2 でアルミラージ系の押し付けによる体力減少と、コッペリアの装備補正対象を修正した。[再現例と監査対応](../battle-engine/research/2026-12-30-almiraj-and-audit-fixes.md)を参照。
 
@@ -91,3 +93,5 @@ node battle-engine/tests/test_legacy_deck_sort.cjs
 既存の同期には `@babel/core@7`、`@babel/preset-env@7`、`core-js-bundle@3` を使用する。提案版のビルドとテストはNode.jsのみで実行できる。戦闘器・図鑑の自動同期とは別に、再生成した提案版もコミットする。
 
 任意のブラウザテストは Playwright と Chromium がある環境で `node table-builder/check-status-images.cjs` を実行する。合成画像でスクショ選択後のテキスト操作、取り消し、1行だけの修正、補正の合算を確認する。既存の Chromium を利用するときは環境変数 `CHROMIUM_PATH` で指定できる。
+
+`node table-builder/check-audit-ui.cjs` は同じ環境で幅360pxの提案画面を検査する。Worker 使用時と非使用時の両方で、候補なし、全候補判定不能、全空も判定不能、通常の提案、ルサリィの注意表示を確認する。
