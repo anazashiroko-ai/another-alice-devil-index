@@ -314,7 +314,17 @@ function round(b){
     if(b.complete||endTurn)break;
     const f=op.who?who(op.who):actor;
     switch(op.op){
-     case 'multiply':for(const st of op.stats)f.current[st]=rule.key==='marbas'?integral(f.current[st]*op.value):f.current[st]*op.value;break;
+     case 'multiply':{
+      let factor=op.value;
+      if(op.hpThresholds){
+       if(!(f.initial.hp>0)){markUnknown('初期体力が正でないためHP比率を判定できない');break;}
+       factor=op.hpThresholds.find(x=>f.current.hp<=f.initial.hp*x.ratio)?.value??1;
+       noteAssumption(`${dev.name}：補正込み初期体力を基準に発動時のHP比率を判定（原作の初期値範囲は未確認）`);
+       emit('effect',`${dev.name}：体力${fstr(f.current.hp)}/${fstr(f.initial.hp)}、攻撃力×${factor}`);
+      }
+      for(const st of op.stats)f.current[st]=rule.key==='marbas'?integral(f.current[st]*factor):f.current[st]*factor;
+      break;
+     }
      case 'add':f.current[op.stat]+=originalGet(op.ref)*op.scale;break;
      case 'addTrunc':f.current[op.stat]+=integral(originalGet(op.ref)*op.scale);break;
      case 'percentLossTrunc':f.current[op.stat]-=integral(f.current[op.stat]*op.fraction);break;
@@ -432,12 +442,16 @@ function round(b){
        break;
      }
      case 'chanceMagicConfuse':if(roll(b)<op.p){confused.add(opp(s));b.magicUntil=Math.max(b.magicUntil,t);}break;
-     case 'magicOrDestroy':if(actor.current.magic>=target.current.magic)b.magicUntil=Math.max(b.magicUntil,t+2);else for(let i=t;i<=Math.min(5,t+1);i++)b.tables[opp(s)][i]=null;break;
+     case 'magicOrDestroy':{
+       if(actor.current.magic>=target.current.magic){actor.current.magic*=op.magicFactor??1;b.magicUntil=Math.max(b.magicUntil,t+2);}
+       else for(let i=t;i<=Math.min(5,t+1);i++){b.tables[opp(s)][i]=null;if(op.destroyBoth)b.tables[s][i]=null;}
+       break;
+      }
      case 'firstOrSecondBuff':if(first===s){actor.current.attack*=6;actor.current.defense*=.1;}else for(const i of [t+1,t+2])reserveFirst(i,s);break;
      case 'sacrificeHp':{const loss=actor.current.hp*op.fraction;actor.current.hp-=loss;actor.current.attack+=loss*op.attackScale;break;}
      case 'equipmentSubtractScaled':for(const st of ['attack','defense','magic'])target.current[st]-=actor.activeEquipment[st]*op.fraction;break;
      case 'randomChoice':simpleSubops(roll(b)<op.p?op.opsA:op.opsB);break;
-     case 'attackAgain':{const m=prev.estimateDamage(actor.current.attack*op.scale,target.current.defense);if(!m.ok){markUnknown('追撃ダメージ未計算');break;}target.current.hp-=m.damage;emit('attack',`${dev.name}の追加攻撃！ ${target.name}に${fstr(m.damage)}のダメージ〔補間〕`);break;}
+     case 'attackAgain':{let scale=op.scale;if(op.enemyAttr){const attrs=b.original[opp(s)].filter(Boolean).map(getDevAttr);if(attrs.includes(null)){markUnknown('追撃の属性参照が未登録');break;}const n=attrs.filter(a=>a===op.enemyAttr).length;scale+=n*op.perEnemyAttr;noteAssumption(`${dev.name}：相手の初期表の${op.enemyAttr}属性札数を参照（消滅・書換後の原作扱い未確認）`);emit('effect',`${dev.name}：${op.enemyAttr}属性${n}枚、追撃攻撃値${fstr(actor.current.attack*scale)}`);}const m=prev.estimateDamage(actor.current.attack*scale,target.current.defense);if(!m.ok){markUnknown('追撃ダメージ未計算');break;}target.current.hp-=m.damage;emit('attack',`${dev.name}の追加攻撃！ ${target.name}に${fstr(m.damage)}のダメージ〔補間〕`);break;}
      case 'extraAttackAtEnd':{const m=prev.estimateDamage(actor.current.attack*op.scale,target.current.defense);if(!m.ok){markUnknown('追加攻撃の式が未計算');break;}target.current.hp-=m.damage;emit('attack',`${dev.name}の終了時追撃！ ${target.name}に${fstr(m.damage)}のダメージ〔補間〕`);break;}
      case 'coppeliaDoll':{const isLatest=externalBool(s,'dollLatest');if(b.complete)break;if(isLatest){for(const st of op.stats)actor.current[st]+=actor.activeEquipment[st]*2;}else{const stolen=target.current.attack*.3;target.current.attack-=stolen;actor.current.attack+=stolen;}break;}
      case 'stealNextDevil':markUnknown('デビル奪取・再発動の仕様が未検証');break;
@@ -524,7 +538,7 @@ function round(b){
      case 'destroyBothDevilsForTurns':for(let i=t-1;i<Math.min(6,t-1+op.turns);i++){b.tables.player[i]=null;b.tables.enemy[i]=null;}break;
      case 'addOwnTotalDpToStat':actor.current[op.stat]+=deckDpTotal(s)*op.multiplier;break;
      case 'externalLvDpDamage':{const lv=externalNumber(s,'level');if(!b.complete)target.current.hp-=lv*deckDpTotal(s)*t/3;break;}
-     case 'cureReflectConfuse':if(reflecting.has(opp(s))&&confused.has(s)){reflecting.delete(opp(s));confused.delete(s);}break;
+     case 'cureReflectConfuse':{const reflected=reflecting.has(opp(s)),confusedSelf=confused.has(s);if(reflected&&confusedSelf){reflecting.delete(opp(s));confused.delete(s);actor.current.attack*=op.attackFactor??1;emit('effect',`${dev.name}：反射・混乱を解除、攻撃力×${op.attackFactor??1}`);}else if(reflected||confusedSelf)noteAssumption(`${dev.name}：反射・混乱が片方のみの場合は不発とする暫定解釈（原作未確認）`);break;}
      case 'ifMagicActiveThen':if(t<=b.magicUntil)simpleSubops(op.ops);break;
      case 'stealEquipmentHalf':for(const st of STAT){const v=target.activeEquipment[st]*.5;target.activeEquipment[st]-=v;target.current[st]-=v;actor.current[st]+=v;}break;
      case 'magicRatioForceFirst':if(actor.current.magic>target.current.magic&&target.current.magic>0){const n=Math.min(6-t,Math.floor(actor.current.magic/target.current.magic));for(let i=1;i<=n;i++)reserveFirst(t+i,s);}break;

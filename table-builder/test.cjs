@@ -436,3 +436,21 @@ test('終了時の競合で評価が変わりうる場合は、選外も含め�
  assert.match(a.assumptions[0],/継続ダメージごと/);
  assert.deepEqual(P.evaluate(p,deck('-/-/313')).assumptions,[]);
 });
+
+test('AA-AUD-012〜017：修正後の固定配置評価・再現、勝敗境界',()=>{
+ for(const [id,slot,decks,hp,ehp,magic,counts,php,endHP] of [
+ [58,'58','3',201,280,1000,[0,0,4,0],-9,49],
+ [182,'182','-',100,400,1000,[0,0,4,0],-101,199],
+ [166,'166','-/287',1000,1000,1001,[4,0,0,0],196,-5],
+ [208,'208','-/34',100,400,1000,[4,0,0,0],100,-22],
+ [238,'238','-',201,400,1000,[4,0,0,0],201,-129],
+ [195,'-/195','-',402,600,1000,[4,0,0,0],201,-4]
+ ]){
+  const player=auditStats(hp),enemy=auditStats(ehp);player.base.magic=magic;
+  const p=plan({...auditFixed,owned:String(id),dp:P.byId.get(id).cost,player,enemy,decks});
+  const d=deck(slot);
+  assert.deepEqual(P.evaluate(p,d).counts,counts);
+  const b=P.replay(p,d,0);
+  assert.deepEqual([b.fighters.player.current.hp,b.fighters.enemy.current.hp],[php,endHP]);
+ }
+});

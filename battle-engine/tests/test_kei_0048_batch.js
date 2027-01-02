@@ -1226,4 +1226,95 @@ check('終了時の継続ダメージ→復活・勝敗→生存時回復は暫�
  assert(!solo.warnings.some(s=>s.includes('重なっています')));
 });
 
+
+/* 2027-01-02 監査対応 AA-AUD-012〜017。合成条件／推定式であり原作実戦ではない。 */
+check('AA-AUD-012 アスタロト：開始時の魔力戦と攻撃後のHP30%を分離',()=>{
+ const input={player:auditFighter(201),enemy:auditFighter(280)};
+ const b=auditBattle(['catalog_58'],['marbas'],input);
+ assert.equal(b.outcome,'winner:enemy');
+ assert.deepEqual([b.fighters.player.current.hp,b.fighters.enemy.current.hp],[-9,49]);
+ assert.deepEqual(b.turns[0].fired.player,['catalog_58','catalog_58']);
+ const blocked=auditBattle(['catalog_58'],['marbas'],{player:auditFighter(100000),enemy:auditFighter(100000)},0);
+ blocked.blockedAttacks.player.add(1); E.round(blocked);
+ assert.equal(blocked.fighters.enemy.current.hp,100000);
+ assert.deepEqual(blocked.turns[0].fired.player,['catalog_58']);
+ const neutral=auditBattle(['catalog_58'],[],input);
+ assert.equal(neutral.fighters.enemy.current.hp,70);
+ const r=auditBattle(['catalog_58','vine'],['marbas','vasago'],{player:auditFighter(100000),enemy:auditFighter(100000)},2);
+ assert.deepEqual(r.turns[1].fired.player,['vine','catalog_58','catalog_58']);
+});
+check('AA-AUD-013 リャナンシー：無状態では倍化しない。片方のみは暫定不発',()=>{
+ const b=auditBattle(['catalog_182'],[],{player:auditFighter(100),enemy:auditFighter(400)});
+ assert.equal(b.outcome,'winner:enemy');
+ assert.equal(b.fighters.player.current.attack,1000);
+ assert.equal(b.fighters.enemy.current.hp,199);
+ const reflect=auditBattle(['catalog_182'],['ondine'],{player:auditFighter(100000),enemy:auditFighter(100000)});
+ assert.equal(reflect.fighters.player.current.attack,1000);
+ assert(reflect.assumptions.some(s=>s.includes('片方のみ')));
+ const confuse=auditBattle([null,'catalog_182'],[null,'flauros_fleurety'],{player:auditFighter(100000),enemy:auditFighter(100000)},2);
+ assert.equal(confuse.fighters.player.current.attack,1000);
+ assert(confuse.assumptions.some(s=>s.includes('片方のみ')));
+});
+check('AA-AUD-014 ノーム：魔力差−1/0/+1、先後・敵側・6T境界',()=>{
+ for(const first of ['player','enemy'])for(const magic of [999,1000,1001]){
+  const p=auditFighter(100000),e=auditFighter(100000);p.base.magic=magic;
+  const run=auditBattle(['catalog_166'],[null,'freya'],{player:p,enemy:e,orders:Array(6).fill(first)});
+  assert.equal(run.fighters.player.current.defense,5000+magic);
+  assert.equal(run.tables.enemy[1],magic>1000?null:'freya');
+  const rev=auditBattle([null,'freya'],['catalog_166'],{player:e,enemy:p,orders:Array(6).fill(first)});
+  assert.equal(rev.tables.player[1],magic>1000?null:'freya');
+ }
+ const p=auditFighter(100000),e=auditFighter(100000);p.base.magic=1001;
+ const late=auditBattle([null,null,null,null,null,'catalog_166'],[],{player:p,enemy:e},6);
+ assert.equal(late.tables.enemy.length,6);assert.equal(late.fighters.player.current.defense,6001);
+});
+check('AA-AUD-015 ◎ハトホラ：風0〜6枚、4枚2000、通常致死時は追撃なし',()=>{
+ for(let n=0;n<=6;n++){
+  const wind=['ose','catalog_19','uval','caim','catalog_6','catalog_7'];
+  const deck=n<6?[null,...wind.slice(0,n)]:[wind[1],wind[0],...wind.slice(2)];
+  const b=auditBattle(['catalog_208'],deck,{player:auditFighter(100000),enemy:auditFighter(100000)});
+  assert.equal(b.error,null);
+  assert(b.events.some(e=>e.text.includes('風属性'+n+'枚、追撃攻撃値'+E.fstr(800+300*n))));
+ }
+ const b=auditBattle(['catalog_208'],[null,'ose'],{player:auditFighter(100),enemy:auditFighter(400)});
+ assert.equal(b.outcome,'winner:player');assert.equal(b.fighters.enemy.current.hp,-22);
+ const fatal=auditBattle(['catalog_208'],[null,'ose'],{player:auditFighter(100),enemy:auditFighter(200)});
+ assert(!fatal.events.some(e=>e.text.includes('追撃攻撃値')));
+});
+check('AA-AUD-016 ウルド：高／同値で魔力2.5倍、低側は次2枠のみ双方消滅',()=>{
+ for(const first of ['player','enemy'])for(const magic of [999,1000,1001]){
+  const p=auditFighter(100000),e=auditFighter(100000);p.base.magic=magic;
+  const b=auditBattle(['catalog_238','marbas','catalog_127','vasago'],[null,'marbas','furcas_basic','vasago'],{player:p,enemy:e,orders:Array(6).fill(first)});
+  assert.equal(b.fighters.player.current.magic,magic>=1000?magic*2.5:magic);
+  assert.equal(b.magicUntil,magic>=1000?3:0);
+  for(const s of ['player','enemy']){
+   assert.equal(b.tables[s][1],magic>=1000?'marbas':null);
+   assert.equal(b.tables[s][2],magic>=1000?(s==='player'?'catalog_127':'furcas_basic'):null);
+   assert.equal(b.tables[s][3],'vasago');
+  }
+ }
+ const p=auditFighter(100000),e=auditFighter(100000);p.base.magic=999;
+ const b=auditBattle([null,null,null,null,'catalog_238','marbas'],[null,null,null,null,null,'marbas'],{player:p,enemy:e},5);
+ assert.equal(b.tables.player.length,6);assert.equal(b.tables.enemy.length,6);assert.equal(b.tables.player[5],null);assert.equal(b.tables.enemy[5],null);
+});
+check('AA-AUD-017 バロール：20/50%境界、初期補正、魔力奪取と倍率非重複',()=>{
+ for(const [hp,factor] of [[199,3],[200,3],[201,2],[499,2],[500,2],[501,1]]){
+  const player={...auditFighter(800),equipment:{hp:100},assist:{hp:100}};
+  const b=auditBattle(['catalog_195'],[],{player,enemy:auditFighter(100000)},0);
+  b.fighters.player.current.hp=hp;
+  b.blockedAttacks.player.add(1);b.blockedAttacks.enemy.add(1);
+  E.round(b);
+  assert.equal(b.fighters.player.current.attack,1000*factor);
+  assert.equal(b.fighters.player.current.magic,1500);
+  assert.equal(b.fighters.enemy.current.magic,500);
+ }
+ const b=auditBattle([null,'catalog_195'],[],{player:auditFighter(402),enemy:auditFighter(600)},2);
+ assert.equal(b.outcome,'winner:player');assert.equal(b.fighters.enemy.current.hp,-4);
+});
+check('AA-LEG-001 蝶マリアの停止理由は本人札名、次T先攻予約も維持',()=>{
+ const b=auditBattle([null,'catalog_272'],[],{player:auditFighter(100000),enemy:auditFighter(100000)},2);
+ assert.equal(b.forcedFirst[3],'player');
+ assert(b.events.some(e=>e.rule==='catalog_272'&&e.text.includes('蝶と舞い踊るマリア・グァッゾにより当ターンを終了')));
+});
+
 console.log('004.8 suite:',tests,'defined assertions passed (other versions have separate suites)');
